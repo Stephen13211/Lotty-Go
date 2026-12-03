@@ -48,8 +48,13 @@ export default function ActiveRideScreen({ride,role}:{ride:Ride;role:"rider"|"dr
   try{
    const {data,error}=await supabase.functions.invoke("paystack-initiate-payment",{body:{ride_id:ride.id}});
    if(error)throw error;
+   if(data?.reserved_without_checkout===true){
+    Alert.alert("Saved card authorised",data.message??"Your saved card was used. Paystack is confirming the reservation.");
+    qc.invalidateQueries({queryKey:["active-ride"]});
+    return;
+   }
    const checkoutUrl=data?.authorization_url??data?.checkout_url??data?.preauthorization_url;
-   if(!checkoutUrl)throw new Error(data?.message??"Paystack did not return a checkout link.");
+   if(!checkoutUrl)throw new Error(data?.message??data?.error??"Paystack did not return a checkout link.");
    await Linking.openURL(checkoutUrl);
   }catch(e:any){Alert.alert("Card authorisation failed",e?.message??"Please try again.");}
   finally{setAuthorizing(false);}
