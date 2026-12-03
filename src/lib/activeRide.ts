@@ -98,6 +98,7 @@ export async function cancelRide(rideId:string,reason:string) {
   if(ride?.payment_method==="card"){
     const {error:cancelPaymentError}=await supabase.functions.invoke("paystack-cancel-ride",{body:{ride_id:rideId}});
     if(cancelPaymentError)throw cancelPaymentError;
+  }
   return (data?.[0] ?? null) as {
     cancelled_status:string;
     cancellation_fee:number;
