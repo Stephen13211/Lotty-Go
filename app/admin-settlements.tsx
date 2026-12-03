@@ -1,6 +1,5 @@
 import { useQuery,useQueryClient } from "@tanstack/react-query";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Alert } from "@/src/lib/alert";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/src/lib/auth";
 import { supabase } from "@/src/lib/supabase";
