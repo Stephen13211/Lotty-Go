@@ -1,6 +1,6 @@
 import Icon from "@react-native-vector-icons/material-design-icons";
 import { useCallback, useState } from "react";
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View, ActivityIndicator } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View, ActivityIndicator } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/src/lib/supabase";
@@ -11,18 +11,18 @@ export default function SavedCards(){
  const [cards,setCards]=useState<SavedCard[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const load=useCallback(async()=>{setLoading(true);try{const {data,error}=await supabase.functions.invoke("paystack-saved-cards",{body:{action:"list"}});if(error)throw error;setCards(data?.cards??[]);}catch(e:any){Alert.alert("Payment methods",e?.message??"Could not load saved cards.");}finally{setLoading(false);}},[]);
  useFocusEffect(useCallback(()=>{load();},[load]));
- const add=async()=>{setBusy(true);try{const {data,error}=await supabase.functions.invoke("paystack-add-card",{body:{}});if(error)throw error;if(!data?.authorization_url)throw new Error(data?.error??"Paystack did not return a verification link.");Alert.alert("Secure card verification","Paystack will place a temporary R5.00 verification hold. Lotty Go automatically requests its release after verifying your card.");await Linking.openURL(data.authorization_url);}catch(e:any){let message=e?.message??"Please try again.";try{const body=await e?.context?.json();if(body?.error)message=body.error;}catch{}Alert.alert("Could not add card",message);}finally{setBusy(false);}};
+
  const action=async(card:SavedCard,kind:"delete"|"default")=>{Alert.alert(kind==="delete"?"Remove card":"Default card",kind==="delete"?"Remove this saved card?":"Make this your default card?",[{text:"Cancel",style:"cancel"},{text:kind==="delete"?"Remove":"Set default",onPress:async()=>{setBusy(true);try{const {data,error}=await supabase.functions.invoke("paystack-saved-cards",{body:{action:kind,card_id:card.id}});if(error)throw error;if(data?.error)throw new Error(data.error);await load();}catch(e:any){Alert.alert("Could not update card",e?.message??"Please try again.");}finally{setBusy(false);}}}]);};
  return <ScrollView style={{flex:1,backgroundColor:colors.surface}} contentContainerStyle={{padding:spacing.xl,paddingTop:insets.top+spacing.lg,gap:spacing.lg}}>
   <Text style={s.title}>Payment methods</Text>
   <Text style={s.body}>Add a debit or credit card securely through Paystack. Only a reusable token and masked card details are stored by Lotty Go — never your full card number or CVV.</Text>
-  <Pressable disabled={busy} onPress={add} style={s.add}>{busy?<ActivityIndicator color={colors.onBrandPrimary}/>:<Icon name="plus" size={21} color={colors.onBrandPrimary}/>}<Text style={s.addText}>{busy?"Please wait…":"Add a card"}</Text></Pressable>
+  <View style={s.notice}><Icon name="shield-check-outline" size={20} color={colors.brandPrimary}/><Text style={s.note}>No payment is required to join Lotty Go or save a card upfront. To use a card, choose Card when requesting your first ride. Paystack will securely authorize that ride's fare, and a reusable card may then be saved for future rides.</Text></View>
   <Text style={s.heading}>SAVED CARDS</Text>
   {loading?<ActivityIndicator color={colors.brandPrimary}/>:cards.length===0?<View style={s.empty}><Icon name="credit-card-outline" size={32} color={colors.muted}/><Text style={s.emptyTitle}>No saved cards yet</Text><Text style={s.note}>Add a card to use it for future rides without entering the details again.</Text></View>:cards.map(card=><View key={card.id} style={s.card}>
    <View style={s.cardTop}><Icon name="credit-card" size={27} color={colors.brandPrimary}/><View style={{flex:1}}><Text style={s.cardName}>{(card.brand??card.card_type??"Bank card").toUpperCase()} •••• {card.last4}</Text><Text style={s.note}>Expires {card.exp_month??"--"}/{card.exp_year??"----"}{card.bank?" · "+card.bank:""}</Text></View>{card.is_default?<Text style={s.default}>DEFAULT</Text>:null}</View>
    <View style={s.actions}>{!card.is_default?<Pressable onPress={()=>action(card,"default")} style={s.action}><Text style={s.actionText}>Make default</Text></Pressable>:null}<Pressable onPress={()=>action(card,"delete")} style={s.action}><Text style={[s.actionText,{color:colors.error}]}>Remove</Text></Pressable></View>
   </View>)}
-  <View style={s.notice}><Icon name="shield-check-outline" size={20} color={colors.brandPrimary}/><Text style={s.note}>Paystack handles card verification. A temporary R5.00 hold is requested when adding a card and is released automatically after verification. Your bank may take a little time to show the release.</Text></View>
+  
   <Pressable onPress={load} style={s.refresh}><Icon name="refresh" size={18} color={colors.brandPrimary}/><Text style={s.refreshText}>Refresh cards</Text></Pressable>
  </ScrollView>;
 }
