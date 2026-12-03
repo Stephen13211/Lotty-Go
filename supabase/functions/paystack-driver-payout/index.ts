@@ -15,7 +15,7 @@ function json(body: unknown, status = 200) {
 }
 
 async function paystack(path: string, method: "GET" | "POST" | "PUT", body?: Record<string, unknown>) {
-  const secret = Deno.env.get("PAYSTACK_LIVE_SECRET_KEY");
+  const secret = Deno.env.get("PAYSTACK_LIVE_SECRET_KEY") ?? Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
   if (!secret || !secret.startsWith("sk_live_")) throw new Error("PAYSTACK_LIVE_SECRET_KEY is missing or is not a live key. Add the live secret in Supabase before creating real driver payout accounts.");
   const response = await fetch(`https://api.paystack.co${path}`, {
     method,
