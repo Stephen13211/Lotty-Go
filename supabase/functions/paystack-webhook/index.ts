@@ -57,24 +57,6 @@ Deno.serve(async(req:Request)=>{
    if(!verify.ok||verified.status!==true||!data||data.currency!=="ZAR")return reply({error:"Preauthorisation verification failed."},400);
    if(eventName==="preauthorization.reserve.success"){
     const held=Number(data.amount);if(!Number.isFinite(held)||held!==Math.round(Number(payment.preauthorization_amount)*100))return reply({error:"Reserved amount does not match the stored estimate."},400);
-    const authData=data.authorization??{};
-    if(authData.reusable===true&&typeof authData.authorization_code==="string"&&typeof authData.signature==="string"){
-      const {count:cardCount,error:countError}=await admin.from("rider_saved_cards").select("id",{count:"exact",head:true}).eq("rider_id",payment.rider_id);
-      if(countError)throw countError;
-      const {data:existingCard,error:existingError}=await admin.from("rider_saved_cards").select("id,is_default").eq("rider_id",payment.rider_id).eq("card_signature",authData.signature).maybeSingle();
-      if(existingError)throw existingError;
-      const {error:cardSaveError}=await admin.from("rider_saved_cards").upsert({
-        rider_id:payment.rider_id,authorization_code:authData.authorization_code,card_signature:authData.signature,
-        last4:String(authData.last4??"").slice(-4),exp_month:authData.exp_month?String(authData.exp_month):null,
-        exp_year:authData.exp_year?String(authData.exp_year):null,brand:authData.brand??null,
-        card_type:authData.card_type??null,bank:authData.bank??null,reusable:true,is_default:(countError?false:(count??0)===0),
-        updated_at:new Date().toISOString()
-      },{onConflict:"rider_id,card_signature"});
-      if(cardSaveError)throw cardSaveError;
-    }
-    await admin.from("payments").update({preauthorization_status:"reserved"}).eq("id",payment.id);
-    const {data:rideRow,error:rideReadError}=await admin.from("rides").select("status").eq("id",payment.ride_id).maybeSingle();
-    if(rideReadError)throw rideReadError;
     if(!rideRow||rideRow.status!=="accepted"){
       await admin.from("payments").update({preauthorization_status:"releasing"}).eq("id",payment.id);
       const releaseResponse=await fetch("https://api.paystack.co/preauthorization/release",{method:"POST",headers:{Authorization:`Bearer ${secret}`,"Content-Type":"application/json"},body:JSON.stringify({reference})});
