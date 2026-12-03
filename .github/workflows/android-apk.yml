@@ -1,8 +1,9 @@
 name: Lotty Go Android APK
 
 on:
-  # Manual only: merging app changes must never start an APK build.
   workflow_dispatch:
+  push:
+    branches: [feature/driver-background-availability]
 
 jobs:
   build-android:
