@@ -58,7 +58,7 @@ export default function BankPayoutSetup() {
       "Before you continue",
       recipientId
         ? "This creates a replacement Paystack subaccount. Card rides will be paused until Lotty Go verifies the new bank account. Your previous account will no longer be used for new card rides after the replacement is saved."
-        : "This sends the bank details to Paystack to create a driver subaccount. Only continue when Lotty Go has confirmed that your account is approved for South African test subaccounts and you are using test details.",
+        : "This sends the bank details to Paystack to create a driver subaccount. IMPORTANT: This connects a REAL Paystack LIVE payout subaccount. Only continue if these are the driver's own correct bank details and the driver agrees to receive payouts to this account.",
       [{ text: "Not now", style: "cancel" }, { text: "Continue", onPress: async () => {
         setSaving(true);
         try {
@@ -108,7 +108,7 @@ export default function BankPayoutSetup() {
       {saving ? <ActivityIndicator color="#fff"/> : <Text style={s.buttonText}>{recipientId ? "Change bank account" : "Connect bank account"}</Text>}
     </Pressable>
     {status === "pending" && recipientId ? <Text style={s.disclaimer}>Your bank account is awaiting admin verification. You cannot submit another change until this review is complete.</Text> : null}
-    <Text style={s.disclaimer}>Do not enter real bank details until Paystack confirms that your South African Starter Business account can create ZAR driver subaccounts in test mode. A pending status is not proof that payouts are active.</Text>
+    <Text style={s.disclaimer}>Live payout setup: Paystack will receive these real bank details to create a driver subaccount. The account remains pending until its verification is completed in Paystack. Do not submit details unless the driver has explicitly consented. A pending status is not proof that payouts are active.</Text>
   </ScrollView>;
 }
 const s = StyleSheet.create({
