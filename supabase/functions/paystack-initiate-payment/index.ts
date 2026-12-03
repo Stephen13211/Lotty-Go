@@ -12,8 +12,8 @@ Deno.serve(async (req: Request) => {
   const url = Deno.env.get("SUPABASE_URL") ?? "";
   const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  const secret = Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
-  if (!url || !anon || !service || !secret) return reply({ error: "Payment service is not configured." }, 503);
+  const secret = Deno.env.get("PAYSTACK_LIVE_SECRET_KEY") ?? "";
+  if (!url || !anon || !service || !secret.startsWith("sk_live_")) return reply({ error: "Payment service is not configured." }, 503);
   const auth = createClient(url, anon, { auth: { persistSession: false } });
   const { data: authData, error: authError } = await auth.auth.getUser(token);
   if (authError || !authData.user) return reply({ error: "Session expired. Sign in again." }, 401);
@@ -22,58 +22,81 @@ Deno.serve(async (req: Request) => {
   if (!input.ride_id) return reply({ error: "Ride ID is required." }, 400);
   const admin = createClient(url, service, { auth: { persistSession: false } });
   try {
-    const { data: ride, error: rideError } = await admin.from("rides").select("id,rider_id,driver_id,fare,payment_method,status,payment_status").eq("id", input.ride_id).maybeSingle();
+    const { data: ride, error: rideError } = await admin.from("rides")
+      .select("id,rider_id,driver_id,fare,payment_method,status,payment_status")
+      .eq("id", input.ride_id).maybeSingle();
     if (rideError) throw rideError;
     if (!ride || ride.rider_id !== authData.user.id) return reply({ error: "Ride not found for this rider." }, 404);
     if (ride.payment_method !== "card") return reply({ error: "This ride is not set to card payment." }, 400);
-    if (ride.status !== "completed" || !ride.driver_id) return reply({ error: "Card payment becomes available after the driver completes the trip, so the final fare includes any waiting fee." }, 409);
-    if (ride.payment_status === "paid") return reply({ already_paid: true, message: "This ride is already paid." });
-    const { data: driver, error: driverError } = await admin.from("driver_profiles").select("application_status,payout_provider,payout_recipient_id,payout_status").eq("user_id", ride.driver_id).maybeSingle();
+    if (ride.status !== "accepted" || !ride.driver_id) return reply({ error: "A driver must accept the ride before card authorisation." }, 409);
+    if (ride.payment_status === "reserved" || ride.payment_status === "paid") return reply({ already_authorised: true, message: "The card reservation is already confirmed." });
+    if (!authData.user.email) return reply({ error: "Your account needs an email address for secure card authorisation." }, 400);
+    const { data: driver, error: driverError } = await admin.from("driver_profiles")
+      .select("application_status,payout_provider,payout_recipient_id,payout_status")
+      .eq("user_id", ride.driver_id).maybeSingle();
     if (driverError) throw driverError;
     if (!driver || driver.application_status !== "approved" || driver.payout_provider !== "paystack" || !driver.payout_recipient_id || driver.payout_status !== "verified") {
-      return reply({ error: "This driver's bank payout account has not been verified by Lotty Go yet. Please choose cash or contact support." }, 409);
+      return reply({ error: "This driver's Paystack bank account has not been verified. Please choose cash or contact support." }, 409);
     }
-    const { data: existing, error: existingError } = await admin.from("payments").select("collection_status,gateway_reference").eq("ride_id", ride.id).maybeSingle();
-    if (existingError) throw existingError;
-    if (existing?.collection_status === "paid") return reply({ already_paid: true, message: "This ride is already paid." });
-    const reference = `lottygo-${ride.id.replaceAll("-", "")}-${crypto.randomUUID().replaceAll("-", "")}`;
+    const { data: existingPayment, error: existingPaymentError } = await admin.from("payments")
+      .select("gateway_reference,preauthorization_status,preauthorization_url")
+      .eq("ride_id", ride.id).maybeSingle();
+    if (existingPaymentError) throw existingPaymentError;
+    if (existingPayment?.preauthorization_status === "reserved") return reply({ already_authorised: true, message: "The card reservation is already confirmed." });
+    if (existingPayment?.preauthorization_status === "initializing" && existingPayment.preauthorization_url) {
+      return reply({ authorization_url: existingPayment.preauthorization_url, reference: existingPayment.gateway_reference, resumed: true });
+    }
+    if (existingPayment?.preauthorization_status === "initializing" || existingPayment?.preauthorization_status === "capturing" || existingPayment?.preauthorization_status === "releasing") {
+      return reply({ error: "Card authorisation is already being processed. Wait for the payment status to update before trying again." }, 409);
+    }
     const fare = Number(ride.fare);
-    if (!Number.isFinite(fare) || fare <= 0) return reply({ error: "Invalid ride fare." }, 400);
-    const driverShare = Math.round(fare * 75) / 100;
-    const lottyShare = Math.round((fare - driverShare) * 100) / 100;
-    const paymentRow = {
+    if (!Number.isFinite(fare) || fare < 1) return reply({ error: "Invalid estimated fare." }, 400);
+    const reference = `lottygo-pre-${ride.id.replaceAll("-", "")}-${crypto.randomUUID().replaceAll("-", "")}`;
+    const reserveAmount = Math.ceil(fare * 1.25 * 100) / 100;
+    const amountCents = Math.round(reserveAmount * 100);
+    const { error: saveError } = await admin.from("payments").upsert({
       ride_id: ride.id, rider_id: ride.rider_id, driver_id: ride.driver_id, total_fare: fare,
-      payment_method: "card", driver_share: driverShare, lotty_share: lottyShare, currency: "ZAR",
-      gateway: "paystack", gateway_reference: reference, collection_status: "pending",
-      driver_payout_status: "pending", lotty_settlement_status: "pending",
-    };
-    const { error: saveError } = await admin.from("payments").upsert(paymentRow, { onConflict: "ride_id" });
+      preauthorization_amount: reserveAmount, preauthorization_status: "initializing", captured_amount: 0,
+      payment_method: "card", driver_share: Math.round(fare * 82) / 100,
+      lotty_share: Math.round((fare - Math.round(fare * 82) / 100) * 100) / 100,
+      currency: "ZAR", gateway: "paystack", gateway_reference: reference,
+      collection_status: "pending", driver_payout_status: "pending", lotty_settlement_status: "pending",
+    }, { onConflict: "ride_id" });
     if (saveError) throw saveError;
-    const { error: rideUpdateError } = await admin.from("rides").update({ payment_status: "pending" }).eq("id", ride.id);
+    const { error: rideUpdateError } = await admin.from("rides").update({ payment_status: "pending" })
+      .eq("id", ride.id).eq("payment_status", "unpaid");
     if (rideUpdateError) throw rideUpdateError;
 
-    const initResponse = await fetch("https://api.paystack.co/transaction/initialize", {
+    const initResponse = await fetch("https://api.paystack.co/preauthorization/initialize", {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         email: authData.user.email,
-        amount: String(Math.round(fare * 100)),
+        amount: String(amountCents),
         currency: "ZAR",
         reference,
-        subaccount: driver.payout_recipient_id,
-        bearer: "account",
+        split: {
+          name: `Lotty Go ride ${ride.id.slice(0, 8)}`,
+          type: "percentage",
+          currency: "ZAR",
+          subaccounts: [{ subaccount: driver.payout_recipient_id, share: 82 }],
+          bearer_type: "account",
+        },
+        expire_action: "release",
+        expire_after_days: 1,
         callback_url: "https://oqcmwtfjgphumnhnjrpz.supabase.co/functions/v1/paystack-callback",
-        metadata: JSON.stringify({ ride_id: ride.id, rider_id: ride.rider_id, driver_id: ride.driver_id, platform_share_percent: 25 }),
+        metadata: { ride_id: ride.id, rider_id: ride.rider_id, driver_id: ride.driver_id, platform_share_percent: 18, driver_share_percent: 82 },
       }),
     });
     const payload = await initResponse.json().catch(() => ({}));
     if (!initResponse.ok || payload.status !== true || !payload.data?.authorization_url) {
-      await admin.from("payments").update({ collection_status: "failed" }).eq("ride_id", ride.id).eq("gateway_reference", reference);
+      await admin.from("payments").update({ preauthorization_status: "capture_failed" }).eq("ride_id", ride.id).eq("gateway_reference", reference);
       await admin.from("rides").update({ payment_status: "unpaid" }).eq("id", ride.id).eq("payment_status", "pending");
-      return reply({ error: payload.message ?? "Paystack could not start the card payment." }, 400);
+      return reply({ error: payload.message ?? "Paystack could not start the card reservation." }, 400);
     }
-    return reply({ authorization_url: payload.data.authorization_url, reference, amount: fare, currency: "ZAR" });
+    await admin.from("payments").update({ preauthorization_url: payload.data.authorization_url }).eq("ride_id", ride.id).eq("gateway_reference", reference);
+    return reply({ authorization_url: payload.data.authorization_url, reference, amount: fare, reserved_amount: reserveAmount, currency: "ZAR" });
   } catch (error) {
-    return reply({ error: error instanceof Error ? error.message : "Could not initiate card payment." }, 400);
+    return reply({ error: error instanceof Error ? error.message : "Could not initiate card authorisation." }, 400);
   }
 });
