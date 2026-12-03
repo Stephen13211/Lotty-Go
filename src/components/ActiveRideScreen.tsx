@@ -16,7 +16,7 @@ type Point={latitude:number;longitude:number};
 export default function ActiveRideScreen({ride,role}:{ride:Ride;role:"rider"|"driver"}) {
  const {session}=useAuth(); const qc=useQueryClient(); const router=useRouter();
  const driver=role==="driver"; const [coords,setCoords]=useState<Point|null>(null);
- const [route,setRoute]=useState<Point[]>([]); const [routeDistanceKm,setRouteDistanceKm]=useState<number|null>(null); const [routeEtaMinutes,setRouteEtaMinutes]=useState<number|null>(null); const [message,setMessage]=useState(""); const [busy,setBusy]=useState(false);
+ const [route,setRoute]=useState<Point[]>([]); const [routeDistanceKm,setRouteDistanceKm]=useState<number|null>(null); const [routeEtaMinutes,setRouteEtaMinutes]=useState<number|null>(null); const [message,setMessage]=useState(""); const [busy,setBusy]=useState(false); const [authorizing,setAuthorizing]=useState(false);
  const [quote,setQuote]=useState<WaitingQuote|null>(null); const [seconds,setSeconds]=useState(0); const [sharing,setSharing]=useState(false); const [shareActive,setShareActive]=useState(false); const [showCancelReasons,setShowCancelReasons]=useState(false); const [pinInput,setPinInput]=useState(""); const [pinVerified,setPinVerified]=useState(false);
  const {data:profile}=useQuery({queryKey:["matched-driver",ride.driver_id],queryFn:()=>getMatchedDriverProfile(ride.id),enabled:!driver&&!!ride.driver_id,refetchInterval:15000});
  const {data:messages=[]}=useQuery({queryKey:["ride-messages",ride.id],queryFn:()=>listRideMessages(ride.id),refetchInterval:4000});
@@ -42,6 +42,18 @@ export default function ActiveRideScreen({ride,role}:{ride:Ride;role:"rider"|"dr
  useEffect(()=>{if(!ride.driver_arrived_at||ride.status!=="accepted")return;let alive=true;const load=async()=>{try{const q=await getWaitingQuote(ride.id);if(alive){setQuote(q);if(q?.charging_started){} }}catch{}};load();const id=setInterval(load,5000);return()=>{alive=false;clearInterval(id);};},[ride.id,ride.driver_arrived_at,ride.status]);
  useEffect(()=>{if(!driver&&ride.driver_latitude&&ride.driver_longitude)setCoords({latitude:ride.driver_latitude,longitude:ride.driver_longitude});},[driver,ride.driver_latitude,ride.driver_longitude]);
  useEffect(()=>{let alive=true;const from=coords??(driver?{latitude:ride.pickup_lat,longitude:ride.pickup_lng}:ride.driver_latitude&&ride.driver_longitude?{latitude:ride.driver_latitude,longitude:ride.driver_longitude}:destination);const url=`https://router.project-osrm.org/route/v1/driving/${from.longitude},${from.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson`;fetch(url).then(r=>r.json()).then(j=>{const best=j?.routes?.[0];const line=best?.geometry?.coordinates;if(alive&&Array.isArray(line)){setRoute(line.map(([longitude,latitude]:number[])=>({latitude,longitude})));setRouteDistanceKm(typeof best.distance==="number"?best.distance/1000:null);setRouteEtaMinutes(typeof best.duration==="number"?Math.max(1,Math.round(best.duration/60)):null);}}).catch(()=>{setRoute([from,destination]);setRouteDistanceKm(null);setRouteEtaMinutes(null);});return()=>{alive=false;};},[ride.id,ride.status,coords?.latitude,coords?.longitude]);
+ const authorizeCard=async()=>{
+  if(!session||driver||ride.payment_method!=="card")return;
+  setAuthorizing(true);
+  try{
+   const {data,error}=await supabase.functions.invoke("paystack-initiate-payment",{body:{ride_id:ride.id}});
+   if(error)throw error;
+   const checkoutUrl=data?.authorization_url??data?.checkout_url??data?.preauthorization_url;
+   if(!checkoutUrl)throw new Error(data?.message??"Paystack did not return a checkout link.");
+   await Linking.openURL(checkoutUrl);
+  }catch(e:any){Alert.alert("Card authorisation failed",e?.message??"Please try again.");}
+  finally{setAuthorizing(false);}
+ };
  const send=async()=>{if(!session||!message.trim())return;try{await sendRideMessage(ride.id,session.user.id,message);setMessage("");qc.invalidateQueries({queryKey:["ride-messages",ride.id]});}catch(e:any){Alert.alert("Message not sent",e.message??"Please try again.");}};
  const action=async(fn:()=>Promise<any>,label:string)=>{setBusy(true);try{await fn();qc.invalidateQueries({queryKey:["active-ride"]});qc.invalidateQueries({queryKey:["my-rides"]});}catch(e:any){Alert.alert(label,e?.message??"Please try again.");}finally{setBusy(false);}};
  const shareTrip=async()=>{setSharing(true);try{const link=await createTripShareLink(ride.id);setShareActive(true);await Share.share({title:"Share your Lotty Go trip",message:"I am sharing my Lotty Go trip with you. Follow the trip and driver location here: "+link});}catch(e:any){Alert.alert("Could not share trip",e?.message??"Please try again.");}finally{setSharing(false);}};
@@ -95,7 +107,13 @@ export default function ActiveRideScreen({ride,role}:{ride:Ride;role:"rider"|"dr
     <View style={{flex:1,gap:3}}><Text style={s.name}>{driverName}</Text><Text style={s.muted}>{[profile?.vehicle_make,profile?.vehicle_model,profile?.vehicle_year].filter(Boolean).join(" ")||"Vehicle details pending"}</Text><Text style={s.plate}>{profile?.vehicle_registration||"Registration pending"}</Text></View>
    </View>:null}
    <View style={s.info}><Text style={s.infoLabel}>FARE</Text><Text style={s.fare}>R{Number(ride.fare).toFixed(2)}</Text><Text style={s.muted}>{ride.status.replace("_"," ").toUpperCase()}</Text></View>
-   {!driver&&ride.payment_method==="card"?<View style={s.notice}><Text style={s.noticeText}>Card payment is collected after the trip is complete, using the final fare including any waiting fee.</Text></View>:null}
+   {!driver&&ride.payment_method==="card"&&ride.status==="accepted"?(()=>{
+    const paymentStatus=String((ride as any).payment_status??"not_started");
+    const heldAmount=Math.ceil(Number(ride.fare)*1.25*100)/100;
+    return paymentStatus==="reserved"||paymentStatus==="paid"
+     ?<View style={s.notice}><Text style={s.noticeText}>Card authorisation confirmed. The final fare, including any waiting fee, will be collected when the trip is completed. Any unused part of the temporary hold will be released.</Text></View>
+     :<View style={s.notice}><Text style={s.noticeText}>Before the trip starts, authorise a temporary card hold of R{heldAmount.toFixed(2)} (fare plus 25%). Only the final fare, including any waiting fee, is collected; the unused hold is released.</Text><Pressable disabled={authorizing} onPress={authorizeCard} style={[s.primary,{marginTop:spacing.sm,opacity:authorizing?0.6:1}]}>{authorizing?<ActivityIndicator color="#fff"/>:<Text style={s.primaryText}>Authorise card payment</Text>}</Pressable></View>;
+   })():null}
    <Pressable disabled={sharing} onPress={shareTrip} style={s.shareButton}>{sharing?<ActivityIndicator color={colors.onSurface}/>:<><Icon name="share-variant" size={20} color={colors.onSurface}/><Text style={s.shareText}>Share live trip</Text></>}</Pressable>
    {ride.status==="accepted"?<><Pressable onPress={()=>setShowCancelReasons(v=>!v)} style={s.cancelButton}><Text style={s.cancelButtonText}>Cancel trip</Text></Pressable>{showCancelReasons?<View style={s.cancelReasons}><Text style={s.section}>WHY ARE YOU CANCELLING?</Text>{cancellationReasons.map(reason=><Pressable key={reason} onPress={()=>chooseCancel(reason)} style={s.reasonOption}><Text style={s.reasonText}>{reason}</Text></Pressable>)}</View>:null}</>:null}
 
