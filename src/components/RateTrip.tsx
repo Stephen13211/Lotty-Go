@@ -1,7 +1,6 @@
 import Icon from "@react-native-vector-icons/material-design-icons";
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
-import { Alert } from "@/src/lib/alert";
+import { Alert, Pressable, Text, TextInput, View } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/src/lib/auth";
 import { supabase } from "@/src/lib/supabase";
