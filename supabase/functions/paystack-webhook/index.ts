@@ -6,10 +6,10 @@ function safeEqual(a:string,b:string){if(a.length!==b.length)return false;let ou
 const reply=(b:unknown,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return reply({error:"Method not allowed."},405);
- const secret=Deno.env.get("PAYSTACK_LIVE_SECRET_KEY")??"",url=Deno.env.get("SUPABASE_URL")??"",service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"";
+ const secret=Deno.env.get("PAYSTACK_LIVE_SECRET_KEY")??Deno.env.get("PAYSTACK_SECRET_KEY")??"",url=Deno.env.get("SUPABASE_URL")??"",service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"";
  if(!secret.startsWith("sk_live_")||!url||!service)return reply({error:"Webhook is not configured."},503);
  const raw=await req.text(),legacy=req.headers.get("x-paystack-signature")??"",modern=req.headers.get("paystack-signature")??"";
- let valid=false;const webhookSecret=Deno.env.get("PAYSTACK_LIVE_WEBHOOK_SECRET")??"";
+ let valid=false;const webhookSecret=Deno.env.get("PAYSTACK_LIVE_WEBHOOK_SECRET")??Deno.env.get("PAYSTACK_WEBHOOK_SECRET")??"";
  if(modern&&webhookSecret){let timestamp="";const signatures:string[]=[];for(const part of modern.split(",")){const i=part.indexOf("=");if(i<0)continue;const k=part.slice(0,i).trim(),v=part.slice(i+1).trim();if(k==="t")timestamp=v;if(k==="v1"){const c=v.indexOf(":");if(c>=0)signatures.push(v.slice(c+1));}}const seconds=Number(timestamp);if(/^\d+$/.test(timestamp)&&Math.abs(Date.now()/1000-seconds)<=300){const expected=await hmac(webhookSecret,timestamp+"."+raw);valid=signatures.some(s=>safeEqual(s.toLowerCase(),expected));}}
  if(!valid&&legacy)valid=safeEqual(legacy.toLowerCase(),await hmac(secret,raw));
  if(!valid)return reply({error:"Invalid webhook signature."},401);
