@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Alert as NativeAlert, Modal, Pressable, StyleSheet, Text, View } from "react-native";
-import { colors, radius, spacing } from "@/src/theme";
+import { colors } from "@/src/theme";
 
 type AlertButton = { text?: string; onPress?: () => void | Promise<void>; style?: "default" | "cancel" | "destructive" };
 type AlertOptions = { cancelable?: boolean; onDismiss?: () => void };
