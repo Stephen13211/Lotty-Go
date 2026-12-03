@@ -43,7 +43,7 @@ export default function ActiveRideScreen({ride,role}:{ride:Ride;role:"rider"|"dr
  useEffect(()=>{if(!driver&&ride.driver_latitude&&ride.driver_longitude)setCoords({latitude:ride.driver_latitude,longitude:ride.driver_longitude});},[driver,ride.driver_latitude,ride.driver_longitude]);
  useEffect(()=>{let alive=true;const from=coords??(driver?{latitude:ride.pickup_lat,longitude:ride.pickup_lng}:ride.driver_latitude&&ride.driver_longitude?{latitude:ride.driver_latitude,longitude:ride.driver_longitude}:destination);const url=`https://router.project-osrm.org/route/v1/driving/${from.longitude},${from.latitude};${destination.longitude},${destination.latitude}?overview=full&geometries=geojson`;fetch(url).then(r=>r.json()).then(j=>{const best=j?.routes?.[0];const line=best?.geometry?.coordinates;if(alive&&Array.isArray(line)){setRoute(line.map(([longitude,latitude]:number[])=>({latitude,longitude})));setRouteDistanceKm(typeof best.distance==="number"?best.distance/1000:null);setRouteEtaMinutes(typeof best.duration==="number"?Math.max(1,Math.round(best.duration/60)):null);}}).catch(()=>{setRoute([from,destination]);setRouteDistanceKm(null);setRouteEtaMinutes(null);});return()=>{alive=false;};},[ride.id,ride.status,coords?.latitude,coords?.longitude]);
  const authorizeCard=async()=>{
-  if(!session||driver||(ride.payment_method!=="card"&&ride.payment_method!=="eft"))return;
+  if(!session||driver||ride.payment_method!=="card")return;
   setAuthorizing(true);
   try{
    const {data,error}=await supabase.functions.invoke("paystack-initiate-payment",{body:{ride_id:ride.id}});
@@ -112,13 +112,12 @@ export default function ActiveRideScreen({ride,role}:{ride:Ride;role:"rider"|"dr
     <View style={{flex:1,gap:3}}><Text style={s.name}>{driverName}</Text><Text style={s.muted}>{[profile?.vehicle_make,profile?.vehicle_model,profile?.vehicle_year].filter(Boolean).join(" ")||"Vehicle details pending"}</Text><Text style={s.plate}>{profile?.vehicle_registration||"Registration pending"}</Text></View>
    </View>:null}
    <View style={s.info}><Text style={s.infoLabel}>FARE</Text><Text style={s.fare}>R{Number(ride.fare).toFixed(2)}</Text><Text style={s.muted}>{ride.status.replace("_"," ").toUpperCase()}</Text></View>
-   {!driver&&(ride.payment_method==="card"||ride.payment_method==="eft")&&ride.status==="accepted"?(()=>{
+   {!driver&&ride.payment_method==="card"&&ride.status==="accepted"?(()=>{
     const paymentStatus=String((ride as any).payment_status??"not_started");
     const heldAmount=Math.ceil(Number(ride.fare)*1.25*100)/100;
-    const isEft=ride.payment_method==="eft";
     return paymentStatus==="reserved"||paymentStatus==="paid"
-     ?<View style={s.notice}><Text style={s.noticeText}>{isEft?"Bank payment confirmed. Your driver can start the trip.":"Card authorisation confirmed. The final fare, including any waiting fee, will be collected when the trip is completed. Any unused part of the temporary hold will be released."}</Text></View>
-     :<View style={s.notice}><Text style={s.noticeText}>{isEft?"Pay the ride fare securely by Instant EFT before the driver starts. Your bank will authorise the payment through Ozow.":"Before the trip starts, authorise a temporary card hold of R"+heldAmount.toFixed(2)+" (fare plus 25%). Only the final fare, including any waiting fee, is collected; the unused hold is released."}</Text><Pressable disabled={authorizing} onPress={authorizeCard} style={[s.primary,{marginTop:spacing.sm,opacity:authorizing?0.6:1}]}>{authorizing?<ActivityIndicator color="#fff"/>:<Text style={s.primaryText}>{isEft?"Pay by bank":"Authorise card payment"}</Text>}</Pressable></View>;
+     ?<View style={s.notice}><Text style={s.noticeText}>Card authorisation confirmed. The final fare, including any waiting fee, will be collected when the trip is completed. Any unused part of the temporary hold will be released.</Text></View>
+     :<View style={s.notice}><Text style={s.noticeText}>Before the trip starts, authorise a temporary card hold of R{heldAmount.toFixed(2)} (fare plus 25%). Only the final fare, including any waiting fee, is collected; the unused hold is released.</Text><Pressable disabled={authorizing} onPress={authorizeCard} style={[s.primary,{marginTop:spacing.sm,opacity:authorizing?0.6:1}]}>{authorizing?<ActivityIndicator color="#fff"/>:<Text style={s.primaryText}>Authorise card payment</Text>}</Pressable></View>;
    })():null}
    <Pressable disabled={sharing} onPress={shareTrip} style={s.shareButton}>{sharing?<ActivityIndicator color={colors.onSurface}/>:<><Icon name="share-variant" size={20} color={colors.onSurface}/><Text style={s.shareText}>Share live trip</Text></>}</Pressable>
    {ride.status==="accepted"?<><Pressable onPress={()=>setShowCancelReasons(v=>!v)} style={s.cancelButton}><Text style={s.cancelButtonText}>Cancel trip</Text></Pressable>{showCancelReasons?<View style={s.cancelReasons}><Text style={s.section}>WHY ARE YOU CANCELLING?</Text>{cancellationReasons.map(reason=><Pressable key={reason} onPress={()=>chooseCancel(reason)} style={s.reasonOption}><Text style={s.reasonText}>{reason}</Text></Pressable>)}</View>:null}</>:null}
