@@ -19,6 +19,7 @@ export default function DriverProfile(){
    <Pressable style={s.row} onPress={()=>router.push("/bank-payout")}><Icon name="bank-outline" size={22} color={colors.brandPrimary}/><View style={{flex:1}}><Text style={s.rowTitle}>Payout details</Text><Text style={s.sub}>Link your bank account for driver earnings</Text></View><Icon name="chevron-right" size={20} color={colors.muted}/></Pressable>
    <Pressable style={s.row} onPress={()=>router.push("/settings")}><Icon name="cog-outline" size={22} color={colors.brandPrimary}/><View style={{flex:1}}><Text style={s.rowTitle}>Settings</Text><Text style={s.sub}>Preferences and account settings</Text></View><Icon name="chevron-right" size={20} color={colors.muted}/></Pressable>
   </View>
+  <Pressable style={s.row} onPress={()=>router.push("/report-issue")}><Icon name="account-question-outline" size={22} color={colors.brandPrimary}/><View style={{flex:1}}><Text style={s.rowTitle}>Help and support</Text><Text style={s.sub}>Email Lotty Go or send us a support request</Text></View><Icon name="chevron-right" size={20} color={colors.muted}/></Pressable>
   <Pressable onPress={async()=>{await setRole("rider");router.replace("/(rider)");}} style={s.sw}><Icon name="map-marker-radius" size={18} color={colors.onBrandPrimary}/><Text style={{color:colors.onBrandPrimary,fontWeight:"700"}}>Switch to Rider</Text></Pressable>
  </View>;
 }
