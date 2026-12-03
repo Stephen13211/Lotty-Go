@@ -27,7 +27,7 @@ Deno.serve(async (req: Request) => {
       .eq("id", input.ride_id).maybeSingle();
     if (rideError) throw rideError;
     if (!ride || ride.rider_id !== authData.user.id) return reply({ error: "Ride not found for this rider." }, 404);
-    if (ride.payment_method !== "card" && ride.payment_method !== "eft") return reply({ error: "This ride is not set to an online payment method." }, 400);
+    if (ride.payment_method !== "card") return reply({ error: "This ride is not set to card payment." }, 400);
     if (ride.status !== "accepted" || !ride.driver_id) return reply({ error: "A driver must accept the ride before card authorisation." }, 409);
     if (ride.payment_status === "reserved" || ride.payment_status === "paid") return reply({ already_authorised: true, message: "The card reservation is already confirmed." });
     if (!authData.user.email) return reply({ error: "Your account needs an email address for secure card authorisation." }, 400);
@@ -39,12 +39,10 @@ Deno.serve(async (req: Request) => {
       return reply({ error: "This driver's Paystack bank account has not been verified. Please choose cash or contact support." }, 409);
     }
     const { data: existingPayment, error: existingPaymentError } = await admin.from("payments")
-      .select("gateway_reference,preauthorization_status,preauthorization_url,collection_status")
+      .select("gateway_reference,preauthorization_status,preauthorization_url")
       .eq("ride_id", ride.id).maybeSingle();
     if (existingPaymentError) throw existingPaymentError;
-    if (ride.payment_method === "eft" && existingPayment?.collection_status === "paid") return reply({ already_paid: true, message: "Your bank payment is confirmed." });
-    if (ride.payment_method === "eft" && existingPayment?.collection_status === "pending" && existingPayment.preauthorization_url) return reply({ authorization_url: existingPayment.preauthorization_url, reference: existingPayment.gateway_reference, resumed: true, payment_method: "eft" });
-    if (ride.payment_method === "card" && existingPayment?.preauthorization_status === "reserved") return reply({ already_authorised: true, message: "The card reservation is already confirmed." });
+    if (existingPayment?.preauthorization_status === "reserved") return reply({ already_authorised: true, message: "The card reservation is already confirmed." });
     if (existingPayment?.preauthorization_status === "initializing" && existingPayment.preauthorization_url) {
       return reply({ authorization_url: existingPayment.preauthorization_url, reference: existingPayment.gateway_reference, resumed: true });
     }
@@ -58,10 +56,9 @@ Deno.serve(async (req: Request) => {
     const amountCents = Math.round(reserveAmount * 100);
     const { error: saveError } = await admin.from("payments").upsert({
       ride_id: ride.id, rider_id: ride.rider_id, driver_id: ride.driver_id, total_fare: fare,
-      preauthorization_amount: ride.payment_method === "card" ? reserveAmount : fare,
-      preauthorization_status: ride.payment_method === "card" ? "initializing" : "not_started",
+      preauthorization_amount: reserveAmount, preauthorization_status: "initializing",
       preauthorization_url: null, captured_amount: 0,
-      payment_method: ride.payment_method, driver_share: Math.round(fare * 82) / 100,
+      payment_method: "card", driver_share: Math.round(fare * 82) / 100,
       lotty_share: Math.round((fare - Math.round(fare * 82) / 100) * 100) / 100,
       currency: "ZAR", gateway: "paystack", gateway_reference: reference,
       collection_status: "pending", driver_payout_status: "pending", lotty_settlement_status: "pending",
@@ -79,24 +76,6 @@ Deno.serve(async (req: Request) => {
       bearer_type: "account",
     };
     const metadata = { ride_id: ride.id, rider_id: ride.rider_id, driver_id: ride.driver_id, platform_share_percent: 18, driver_share_percent: 82 };
-    if (ride.payment_method === "eft") {
-      const bankResponse = await fetch("https://api.paystack.co/transaction/initialize", {
-        method: "POST",
-        headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: authData.user.email, amount: String(Math.round(fare * 100)), currency: "ZAR", reference,
-          channels: ["eft"], split,
-          callback_url: "lottygo://payment-result", metadata,
-        }),
-      });
-      const bankPayload = await bankResponse.json().catch(() => ({}));
-      if (!bankResponse.ok || bankPayload.status !== true || !bankPayload.data?.authorization_url) {
-        await admin.from("payments").update({ collection_status: "failed" }).eq("ride_id", ride.id).eq("gateway_reference", reference);
-        return reply({ error: bankPayload.message ?? "Paystack could not start Instant EFT checkout. Check that Instant EFT is enabled for your Paystack account." }, 400);
-      }
-      await admin.from("payments").update({ preauthorization_url: bankPayload.data.authorization_url }).eq("ride_id", ride.id).eq("gateway_reference", reference);
-      return reply({ authorization_url: bankPayload.data.authorization_url, reference, amount: fare, currency: "ZAR", payment_method: "eft" });
-    }
     const { data: savedCard, error: savedCardError } = await admin.from("rider_saved_cards")
       .select("authorization_code,last4,brand").eq("rider_id", ride.rider_id).eq("reusable", true)
       .eq("is_default", true).limit(1).maybeSingle();
