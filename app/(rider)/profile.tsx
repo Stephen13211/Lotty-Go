@@ -9,7 +9,7 @@ import { colors, radius, spacing } from "@/src/theme";
 export default function Profile() {
  const insets=useSafeAreaInsets();const router=useRouter();const {session,setRole}=useAuth();
  const name=(session?.user?.user_metadata?.full_name as string)??session?.user?.email??"Guest";
- const rows=[["credit-card-outline","Payment methods","Add and manage saved bank cards", "cards"],["map-marker-outline","Saved places","Home and work shortcuts","saved"],["shield-check-outline","Safety","Safety and privacy information","safety"],["cog-outline","Settings","Account preferences and support","settings"]];
+ const rows=[["credit-card-outline","Payment methods","Add and manage saved cards", "cards"],["map-marker-outline","Saved places","Home and work shortcuts","saved"],["shield-check-outline","Safety","Safety and privacy information","safety"],["cog-outline","Settings","Account preferences and support","settings"]];
  return <View style={{flex:1,backgroundColor:colors.surface,paddingTop:insets.top}}>
   <View style={{alignItems:"center",padding:spacing.xl,gap:spacing.sm}}>
    <LinearGradient colors={["#F9E27D", "#D4AF37", "#8C6A15"]} style={s.avatar}><Icon name="account" size={38} color={colors.onBrandPrimary}/></LinearGradient>
