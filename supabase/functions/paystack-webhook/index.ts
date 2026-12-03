@@ -14,12 +14,19 @@ Deno.serve(async(req:Request)=>{
  if(!valid&&legacy)valid=safeEqual(legacy.toLowerCase(),await hmac(secret,raw));
  if(!valid)return reply({error:"Invalid webhook signature."},401);
  let event:any;try{event=JSON.parse(raw);}catch{return reply({error:"Invalid JSON."},400);}
- const eventName=String(event.event??"");const reference=String(event.data?.reference??"");
+ const eventName=String(event.event??"");const reference=String(event.data?.reference??event.data?.transaction_reference??"");
  if(!reference)return reply({received:true,ignored:"missing_reference"});
  const admin=createClient(url,service,{auth:{persistSession:false}});
  try{
-  const {data:payment,error:pe}=await admin.from("payments").select("id,ride_id,rider_id,total_fare,preauthorization_amount,preauthorization_status,collection_status,payment_method,gateway_reference").eq("gateway","paystack").eq("gateway_reference",reference).maybeSingle();
+  const {data:payment,error:pe}=await admin.from("payments").select("id,ride_id,rider_id,total_fare,preauthorization_amount,preauthorization_status,collection_status,payment_method,gateway_reference,refund_reference").eq("gateway","paystack").eq("gateway_reference",reference).maybeSingle();
   if(pe)throw pe;
+  if(payment && eventName.startsWith("refund.")){
+   const rawStatus=String(event.data?.status??eventName.slice(7)).toLowerCase();
+   const status=rawStatus==="processed"?"processed":rawStatus==="processing"?"processing":rawStatus==="needs-attention"?"needs_attention":rawStatus==="failed"?"failed":"pending";
+   await admin.from("payments").update({refund_status:status,refund_reference:event.data?.refund_reference??payment.refund_reference??null}).eq("id",payment.id);
+   await admin.from("rides").update({refund_status:status==="processed"?"refunded":status==="failed"?"failed":status==="pending"?"pending":"processing"}).eq("id",payment.ride_id);
+   return reply({received:true,processed:"refund_"+status});
+  }
   if(!payment){
    const {data:setup,error:setupError}=await admin.from("rider_card_setup_sessions").select("reference,rider_id,amount,status").eq("reference",reference).maybeSingle();
    if(setupError)throw setupError;if(!setup)return reply({error:"Payment reference not found."},404);
@@ -57,6 +64,8 @@ Deno.serve(async(req:Request)=>{
    if(!verify.ok||verified.status!==true||!data||data.currency!=="ZAR")return reply({error:"Preauthorisation verification failed."},400);
    if(eventName==="preauthorization.reserve.success"){
     const held=Number(data.amount);if(!Number.isFinite(held)||held!==Math.round(Number(payment.preauthorization_amount)*100))return reply({error:"Reserved amount does not match the stored estimate."},400);
+    const {data:rideRow,error:rideRowError}=await admin.from("rides").select("id,status").eq("id",payment.ride_id).maybeSingle();
+    if(rideRowError)throw rideRowError;
     if(!rideRow||rideRow.status!=="accepted"){
       await admin.from("payments").update({preauthorization_status:"releasing"}).eq("id",payment.id);
       const releaseResponse=await fetch("https://api.paystack.co/preauthorization/release",{method:"POST",headers:{Authorization:`Bearer ${secret}`,"Content-Type":"application/json"},body:JSON.stringify({reference})});
