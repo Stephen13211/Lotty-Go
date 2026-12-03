@@ -5,7 +5,7 @@ Deno.serve((req: Request) => {
   const incoming = new URL(req.url);
   const reference = incoming.searchParams.get("reference") ?? incoming.searchParams.get("trxref") ?? "";
   if (!/^[A-Za-z0-9.=-]{1,100}$/.test(reference)) return new Response("Missing or invalid payment reference.", { status: 400 });
-  const appUrl = new URL("lottygo://payment-result");
+  const appUrl = new URL(reference.startsWith("lottygo-card-") ? "lottygo://saved-cards" : "lottygo://payment-result");
   appUrl.searchParams.set("reference", reference);
   return Response.redirect(appUrl.toString(), 302);
 });
