@@ -30,7 +30,9 @@ Deno.serve(async(req:Request)=>{
     if(auth.reusable===true&&typeof auth.authorization_code==="string"&&typeof auth.signature==="string"){
      const {count,error:countError}=await admin.from("rider_saved_cards").select("id",{count:"exact",head:true}).eq("rider_id",setup.rider_id);
      if(countError)throw countError;
-     const {error:saveError}=await admin.from("rider_saved_cards").upsert({rider_id:setup.rider_id,authorization_code:auth.authorization_code,card_signature:auth.signature,last4:String(auth.last4??"").slice(-4),exp_month:auth.exp_month?String(auth.exp_month):null,exp_year:auth.exp_year?String(auth.exp_year):null,brand:auth.brand??null,card_type:auth.card_type??null,bank:auth.bank??null,reusable:true,is_default:(count??0)===0,updated_at:new Date().toISOString()},{onConflict:"rider_id,card_signature"});
+     const {data:existingCard,error:existingError}=await admin.from("rider_saved_cards").select("id,is_default").eq("rider_id",setup.rider_id).eq("card_signature",auth.signature).maybeSingle();
+     if(existingError)throw existingError;
+     const {error:saveError}=await admin.from("rider_saved_cards").upsert({rider_id:setup.rider_id,authorization_code:auth.authorization_code,card_signature:auth.signature,last4:String(auth.last4??"").slice(-4),exp_month:auth.exp_month?String(auth.exp_month):null,exp_year:auth.exp_year?String(auth.exp_year):null,brand:auth.brand??null,card_type:auth.card_type??null,bank:auth.bank??null,reusable:true,is_default:existingCard?.is_default===true||(count??0)===0,updated_at:new Date().toISOString()},{onConflict:"rider_id,card_signature"});
      if(saveError)throw saveError;
     }
     await admin.from("rider_card_setup_sessions").update({status:auth.reusable===true?"releasing":"not_reusable",updated_at:new Date().toISOString()}).eq("reference",reference);
@@ -59,6 +61,8 @@ Deno.serve(async(req:Request)=>{
     if(authData.reusable===true&&typeof authData.authorization_code==="string"&&typeof authData.signature==="string"){
       const {count:cardCount,error:countError}=await admin.from("rider_saved_cards").select("id",{count:"exact",head:true}).eq("rider_id",payment.rider_id);
       if(countError)throw countError;
+      const {data:existingCard,error:existingError}=await admin.from("rider_saved_cards").select("id,is_default").eq("rider_id",payment.rider_id).eq("card_signature",authData.signature).maybeSingle();
+      if(existingError)throw existingError;
       const {error:cardSaveError}=await admin.from("rider_saved_cards").upsert({
         rider_id:payment.rider_id,authorization_code:authData.authorization_code,card_signature:authData.signature,
         last4:String(authData.last4??"").slice(-4),exp_month:authData.exp_month?String(authData.exp_month):null,
