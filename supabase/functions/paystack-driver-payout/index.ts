@@ -14,9 +14,9 @@ function json(body: unknown, status = 200) {
   });
 }
 
-async function paystack(path: string, method: "GET" | "POST", body?: Record<string, unknown>) {
-  const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
-  if (!secret) throw new Error("PAYSTACK_SECRET_KEY is not configured in Supabase.");
+async function paystack(path: string, method: "GET" | "POST" | "PUT", body?: Record<string, unknown>) {
+  const secret = Deno.env.get("PAYSTACK_LIVE_SECRET_KEY");
+  if (!secret || !secret.startsWith("sk_live_")) throw new Error("PAYSTACK_LIVE_SECRET_KEY is missing or is not a live key. Add the live secret in Supabase before creating real driver payout accounts.");
   const response = await fetch(`https://api.paystack.co${path}`, {
     method,
     headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
@@ -55,6 +55,16 @@ Deno.serve(async (request: Request) => {
   const action = input.action;
 
   try {
+    if (action === "sync_percentage") {
+      const { data: existingProfile, error: existingProfileError } = await admin.from("driver_profiles")
+        .select("payout_provider,payout_recipient_id").eq("user_id", user.id).maybeSingle();
+      if (existingProfileError) throw existingProfileError;
+      if (existingProfile?.payout_provider !== "paystack" || !existingProfile.payout_recipient_id) {
+        return json({ success: false, message: "No Paystack driver subaccount is connected yet." }, 409);
+      }
+      const updated = await paystack("/subaccount/" + encodeURIComponent(existingProfile.payout_recipient_id), "PUT", { percentage_charge: 18 });
+      return json({ success: true, percentage_charge: Number(updated.percentage_charge), message: "Your Paystack split is now 82% driver and 18% Lotty Go." });
+    }
     if (action === "list_banks") {
       const data = await paystack("/bank?currency=ZAR&perPage=100", "GET");
       const banks = Array.isArray(data)
@@ -110,9 +120,9 @@ Deno.serve(async (request: Request) => {
       const email = user.email ?? "";
       const created = await paystack("/subaccount", "POST", {
         business_name: (profile.legal_name || "Lotty Go Driver").slice(0, 100),
-        bank_code: bankCode,
+        settlement_bank: bankCode,
         account_number: accountNumber,
-        percentage_charge: 25,
+        percentage_charge: 18,
         description: "Lotty Go driver payout account",
         primary_contact_name: profile.legal_name || undefined,
         primary_contact_email: email || undefined,
@@ -139,7 +149,10 @@ Deno.serve(async (request: Request) => {
         payout_status: "pending",
         account_name: created.account_name ?? null,
         bank_name: created.settlement_bank ?? null,
-        message: "Payout account created. Lotty Go must verify the bank details before card payouts are enabled.",
+        is_verified: created.is_verified === true,
+        message: created.account_name
+          ? `Paystack created the payout account for ${created.account_name}. Lotty Go must verify it before card payouts are enabled.`
+          : "Paystack created the payout account. Lotty Go must verify the bank details before card payouts are enabled.",
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not create payout account.";
