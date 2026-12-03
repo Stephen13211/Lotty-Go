@@ -18,7 +18,7 @@ Deno.serve(async(req:Request)=>{
  if(!reference)return reply({received:true,ignored:"missing_reference"});
  const admin=createClient(url,service,{auth:{persistSession:false}});
  try{
-  const {data:payment,error:pe}=await admin.from("payments").select("id,ride_id,total_fare,preauthorization_amount,preauthorization_status,collection_status,payment_method,gateway_reference").eq("gateway","paystack").eq("gateway_reference",reference).maybeSingle();
+  const {data:payment,error:pe}=await admin.from("payments").select("id,ride_id,rider_id,total_fare,preauthorization_amount,preauthorization_status,collection_status,payment_method,gateway_reference").eq("gateway","paystack").eq("gateway_reference",reference).maybeSingle();
   if(pe)throw pe;if(!payment)return reply({error:"Payment reference not found."},404);
   if(eventName.startsWith("preauthorization.")){
    const verify=await fetch(`https://api.paystack.co/preauthorization/verify/${encodeURIComponent(reference)}`,{headers:{Authorization:`Bearer ${secret}`}});
@@ -26,6 +26,19 @@ Deno.serve(async(req:Request)=>{
    if(!verify.ok||verified.status!==true||!data||data.currency!=="ZAR")return reply({error:"Preauthorisation verification failed."},400);
    if(eventName==="preauthorization.reserve.success"){
     const held=Number(data.amount);if(!Number.isFinite(held)||held!==Math.round(Number(payment.preauthorization_amount)*100))return reply({error:"Reserved amount does not match the stored estimate."},400);
+    const authData=data.authorization??{};
+    if(authData.reusable===true&&typeof authData.authorization_code==="string"&&typeof authData.signature==="string"){
+      const {count:cardCount,error:countError}=await admin.from("rider_saved_cards").select("id",{count:"exact",head:true}).eq("rider_id",payment.rider_id);
+      if(countError)throw countError;
+      const {error:cardSaveError}=await admin.from("rider_saved_cards").upsert({
+        rider_id:payment.rider_id,authorization_code:authData.authorization_code,card_signature:authData.signature,
+        last4:String(authData.last4??"").slice(-4),exp_month:authData.exp_month?String(authData.exp_month):null,
+        exp_year:authData.exp_year?String(authData.exp_year):null,brand:authData.brand??null,
+        card_type:authData.card_type??null,bank:authData.bank??null,reusable:true,is_default:(countError?false:(count??0)===0),
+        updated_at:new Date().toISOString()
+      },{onConflict:"rider_id,card_signature"});
+      if(cardSaveError)throw cardSaveError;
+    }
     await admin.from("payments").update({preauthorization_status:"reserved"}).eq("id",payment.id);
     const {data:rideRow,error:rideReadError}=await admin.from("rides").select("status").eq("id",payment.ride_id).maybeSingle();
     if(rideReadError)throw rideReadError;
