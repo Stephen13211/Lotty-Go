@@ -19,8 +19,16 @@ Deno.serve(async(req:Request)=>{
   }
   if(body.action==="delete"){
    if(typeof body.card_id!=="string")return reply({error:"Card ID is required."},400);
+   const {data:target,error:targetError}=await admin.from("rider_saved_cards").select("id,is_default").eq("id",body.card_id).eq("rider_id",ad.user.id).maybeSingle();
+   if(targetError)throw targetError;if(!target)return reply({deleted:true});
    const {error}=await admin.from("rider_saved_cards").delete().eq("id",body.card_id).eq("rider_id",ad.user.id);
-   if(error)throw error;return reply({deleted:true});
+   if(error)throw error;
+   if(target.is_default){
+    const {data:nextCard,error:nextError}=await admin.from("rider_saved_cards").select("id").eq("rider_id",ad.user.id).eq("reusable",true).order("created_at",{ascending:true}).limit(1).maybeSingle();
+    if(nextError)throw nextError;
+    if(nextCard){const {error:setError}=await admin.from("rider_saved_cards").update({is_default:true,updated_at:new Date().toISOString()}).eq("id",nextCard.id);if(setError)throw setError;}
+   }
+   return reply({deleted:true});
   }
   if(body.action==="default"){
    if(typeof body.card_id!=="string")return reply({error:"Card ID is required."},400);
