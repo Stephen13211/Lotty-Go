@@ -9,13 +9,13 @@ import { colors, radius, spacing } from "@/src/theme";
 export default function Profile() {
  const insets=useSafeAreaInsets();const router=useRouter();const {session,setRole}=useAuth();
  const name=(session?.user?.user_metadata?.full_name as string)??session?.user?.email??"Guest";
- const rows=[["credit-card-outline","Payment methods","Cash and card options", "payment"],["map-marker-outline","Saved places","Home and work shortcuts","saved"],["shield-check-outline","Safety","Safety and privacy information","safety"],["cog-outline","Settings","Account preferences and support","settings"]];
+ const rows=[["credit-card-outline","Payment methods","Add and manage saved bank cards", "cards"],["map-marker-outline","Saved places","Home and work shortcuts","saved"],["shield-check-outline","Safety","Safety and privacy information","safety"],["cog-outline","Settings","Account preferences and support","settings"]];
  return <View style={{flex:1,backgroundColor:colors.surface,paddingTop:insets.top}}>
   <View style={{alignItems:"center",padding:spacing.xl,gap:spacing.sm}}>
    <LinearGradient colors={["#F9E27D", "#D4AF37", "#8C6A15"]} style={s.avatar}><Icon name="account" size={38} color={colors.onBrandPrimary}/></LinearGradient>
    <Text style={{fontSize:20,fontWeight:"800",color:colors.onSurface}}>{name}</Text><Text style={{fontSize:13,color:colors.muted}}>Rider · Lotty Go</Text>
   </View>
-  <View style={s.sec}>{rows.map(([icon,label,desc,target])=><Pressable key={label} onPress={()=>router.push(target==="settings"?"/settings":{pathname:"/settings-detail",params:{section:target}})} style={s.row}>
+  <View style={s.sec}>{rows.map(([icon,label,desc,target])=><Pressable key={label} onPress={()=>router.push(target==="settings"?"/settings":target==="cards"?"/saved-cards":{pathname:"/settings-detail",params:{section:target}})} style={s.row}>
    <Icon name={icon as any} size={21} color={colors.brandPrimary}/><View style={{flex:1}}><Text style={{color:colors.onSurface,fontWeight:"700"}}>{label}</Text><Text style={{color:colors.muted,fontSize:11}}>{desc}</Text></View><Icon name="chevron-right" size={20} color={colors.muted}/>
   </Pressable>)}</View>
   <Pressable onPress={async()=>{await setRole("driver");router.replace("/driver-application");}} style={s.switch}><Icon name="steering" size={18} color={colors.onBrandSecondary}/><Text style={{color:colors.onBrandSecondary,fontWeight:"700"}}>Become a Driver</Text></Pressable>
