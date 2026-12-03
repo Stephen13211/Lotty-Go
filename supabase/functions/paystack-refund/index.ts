@@ -18,7 +18,7 @@ Deno.serve(async(req:Request)=>{
  try{
   const {data:ride,error:rideError}=await admin.from("rides").select("id,status,payment_method,refund_amount,refund_status,rider_id").eq("id",input.ride_id).maybeSingle();
   if(rideError)throw rideError;if(!ride)return reply({error:"Ride not found."},404);
-  if(ride.payment_method!=="card"&&ride.payment_method!=="eft")return reply({error:"Only card and bank payments can be refunded through Paystack."},409);
+  if(ride.payment_method!=="card")return reply({error:"Only card payments can be refunded through Paystack."},409);
   if(!isAdmin&&(ride.rider_id!==authData.user.id||ride.status!=="cancelled"))return reply({error:"Only an administrator or the rider of a cancelled ride can request this refund."},403);
   const {data:payment,error:paymentError}=await admin.from("payments").select("id,gateway,gateway_reference,total_fare,collection_status,refund_status,refund_amount").eq("ride_id",ride.id).maybeSingle();
   if(paymentError)throw paymentError;
