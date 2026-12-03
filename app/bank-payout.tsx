@@ -36,6 +36,10 @@ export default function BankPayoutSetup() {
           setApproved(profile?.application_status === "approved");
           setStatus(profile?.payout_status ?? "not_connected");
           setRecipientId(profile?.payout_recipient_id ?? null);
+          if(profile?.payout_provider==="paystack"&&profile?.payout_recipient_id){
+            supabase.functions.invoke("paystack-driver-payout",{body:{action:"sync_percentage"}})
+              .then(({error})=>{if(error)console.warn("Could not sync Paystack driver split:",error.message);});
+          }
         }
       } catch (e: any) {
         if (alive) Alert.alert("Could not load banks", e?.message ?? "Please try again.");
@@ -79,7 +83,7 @@ export default function BankPayoutSetup() {
       <Icon name="shield-check-outline" size={22} color={colors.brandPrimary}/>
       <View style={{ flex: 1 }}>
         <Text style={s.statusTitle}>Payout status: {status.replace("_", " ")}</Text>
-        <Text style={s.muted}>Card split: 75% driver · 25% Lotty Go. Cash rides remain 100% yours.</Text>
+        <Text style={s.muted}>Card split: 82% driver · 18% Lotty Go. Cash rides remain 100% yours.</Text>
       </View>
     </View>
     {!approved ? <View style={s.warning}><Text style={s.warningText}>Your driver application must be approved before you can link a payout account.</Text></View> : null}
