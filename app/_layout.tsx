@@ -5,7 +5,6 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider } from "@/src/lib/auth";
-import { AlertProvider } from "@/src/lib/alert";
 import * as Notifications from "expo-notifications";
 import "@/src/lib/driverBackgroundTask";
 
@@ -26,7 +25,6 @@ export default function RootLayout() {
       <StatusBar style="light" />
       <SafeAreaProvider>
         <QueryClientProvider client={qc}>
-          <AlertProvider>
           <AuthProvider>
             <Stack screenOptions={{ headerShown: true, headerTintColor: colors.brandPrimary, headerTitleStyle: { color: colors.onSurface, fontWeight: "800" }, headerStyle: { backgroundColor: colors.surface }, headerBackTitle: "Back", headerShadowVisible: false }}>
               <Stack.Screen name="(rider)" options={{ headerShown: false }} />
@@ -34,7 +32,6 @@ export default function RootLayout() {
               <Stack.Screen name="(auth)" options={{ headerShown: false }} />
             </Stack>
           </AuthProvider>
-          </AlertProvider>
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
