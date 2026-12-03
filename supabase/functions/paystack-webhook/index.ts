@@ -87,6 +87,15 @@ Deno.serve(async(req:Request)=>{
    }
    if(eventName==="preauthorization.capture.success"){
     const amount=Number(data.captured_amount);if(!Number.isFinite(amount)||amount!==Math.round(Number(payment.total_fare)*100))return reply({error:"Captured amount does not match the final fare."},400);
+    const auth=data.authorization??{};
+    if(auth.reusable===true&&typeof auth.authorization_code==="string"&&typeof auth.signature==="string"&&payment.rider_id){
+     const {count,error:countError}=await admin.from("rider_saved_cards").select("id",{count:"exact",head:true}).eq("rider_id",payment.rider_id);
+     if(countError)throw countError;
+     const {data:existingCard,error:existingError}=await admin.from("rider_saved_cards").select("id,is_default").eq("rider_id",payment.rider_id).eq("card_signature",auth.signature).maybeSingle();
+     if(existingError)throw existingError;
+     const {error:saveError}=await admin.from("rider_saved_cards").upsert({rider_id:payment.rider_id,authorization_code:auth.authorization_code,card_signature:auth.signature,last4:String(auth.last4??"").slice(-4),exp_month:auth.exp_month?String(auth.exp_month):null,exp_year:auth.exp_year?String(auth.exp_year):null,brand:auth.brand??null,card_type:auth.card_type??null,bank:auth.bank??null,reusable:true,is_default:existingCard?.is_default===true||(count??0)===0,updated_at:new Date().toISOString()},{onConflict:"rider_id,card_signature"});
+     if(saveError)throw saveError;
+    }
     await admin.from("payments").update({preauthorization_status:"captured",collection_status:"paid",captured_amount:amount/100,paid_at:new Date().toISOString(),driver_payout_status:"pending",lotty_settlement_status:"pending"}).eq("id",payment.id);
     await admin.from("rides").update({payment_status:"paid"}).eq("id",payment.ride_id);
     return reply({received:true,processed:"capture_confirmed"});
