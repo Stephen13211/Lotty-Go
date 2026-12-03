@@ -40,7 +40,7 @@ Deno.serve(async(req:Request)=>{
   const providerStatus=String(payload.data?.status??"pending").toLowerCase();
   const mapped=providerStatus==="processed"?"processed":providerStatus==="processing"?"processing":providerStatus==="needs-attention"?"needs_attention":"pending";
   await admin.from("payments").update({refund_status:mapped,refund_reference:payload.data?.refund_reference ?? (String(payload.data?.id??"") || null)}).eq("id",payment.id);
-  await admin.from("rides").update({refund_status:mapped==="processed"?"refunded":"processing",refund_amount:amount}).eq("id",ride.id);
+  await admin.from("rides").update({refund_status:mapped==="processed"?"refunded":mapped==="pending"?"pending":"processing",refund_amount:amount}).eq("id",ride.id);
   return reply({submitted:true,refund_status:mapped,amount,currency:"ZAR",message:mapped==="processed"?"Paystack reports the refund as processed. Bank credit may take additional business days.":"Refund submitted to Paystack. Final status will update through the Paystack webhook."});
  }catch(e){return reply({error:e instanceof Error?e.message:"Refund could not be submitted."},500);}
 });
