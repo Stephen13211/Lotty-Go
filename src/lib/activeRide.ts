@@ -42,7 +42,13 @@ export async function startTrip(rideId:string) {
   if(error)throw error; return data?.[0] as {ride_status:string;final_waiting_fee:number;billable_waiting_minutes:number};
 }
 export async function completeTrip(rideId:string) {
+  const {data:ride,error:rideError}=await supabase.from("rides").select("payment_method").eq("id",rideId).single();
+  if(rideError)throw rideError;
   const {error}=await supabase.rpc("complete_ride_trip",{p_ride_id:rideId}); if(error)throw error;
+  if(ride?.payment_method==="card"){
+    const {error:captureError}=await supabase.functions.invoke("paystack-capture-ride",{body:{ride_id:rideId}});
+    if(captureError)throw captureError;
+  }
 }
 export async function updateDriverLocation(rideId:string,latitude:number,longitude:number) {
   const {error}=await supabase.rpc("update_active_ride_location",{p_ride_id:rideId,p_latitude:latitude,p_longitude:longitude});
@@ -85,8 +91,14 @@ export async function revokeTripShareLinks(rideId:string) {
 }
 
 export async function cancelRide(rideId:string,reason:string) {
+  const {data:ride,error:rideError}=await supabase.from("rides").select("payment_method").eq("id",rideId).single();
+  if(rideError)throw rideError;
   const {data,error}=await supabase.rpc("cancel_ride_request",{p_ride_id:rideId,p_reason:reason});
   if(error)throw error;
+  if(ride?.payment_method==="card"){
+    const {error:cancelPaymentError}=await supabase.functions.invoke("paystack-cancel-ride",{body:{ride_id:rideId}});
+    if(cancelPaymentError)throw cancelPaymentError;
+  }
   return (data?.[0] ?? null) as {
     cancelled_status:string;
     cancellation_fee:number;
