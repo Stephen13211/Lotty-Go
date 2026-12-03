@@ -18,7 +18,7 @@ Deno.serve(async(req:Request)=>{
  if(!reference)return reply({received:true,ignored:"missing_reference"});
  const admin=createClient(url,service,{auth:{persistSession:false}});
  try{
-  const {data:payment,error:pe}=await admin.from("payments").select("id,ride_id,rider_id,total_fare,preauthorization_amount,preauthorization_status,collection_status,payment_method,gateway_reference").eq("gateway","paystack").eq("gateway_reference",reference).maybeSingle();
+  const {data:payment,error:pe}=await admin.from("payments").select("id,ride_id,rider_id,total_fare,preauthorization_amount,preauthorization_status,collection_status,payment_method,gateway_reference,refund_reference").eq("gateway","paystack").eq("gateway_reference",reference).maybeSingle();
   if(pe)throw pe;
   if(payment && eventName.startsWith("refund.")){
    const rawStatus=String(event.data?.status??eventName.slice(7)).toLowerCase();
