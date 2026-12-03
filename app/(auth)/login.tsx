@@ -20,7 +20,7 @@ export default function Login() {
     if (!email.trim()) { setErr("Enter your email address first."); return; }
     setErr(null); setBusy(true);
     try {
-      const { error } = await (await import("@/src/lib/supabase")).supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: "lottygo://reset-password" });
+      const { error } = await (await import("@/src/lib/supabase")).supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: "lottygo://auth/callback?next=reset-password" });
       if (error) throw error;
       setErr("Password reset email sent. Open the link on this phone to choose a new password.");
     } catch (e: any) { setErr(e?.message ?? "Could not send reset email."); }
@@ -91,4 +91,3 @@ const s = StyleSheet.create({
   cta: { height: 56, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
   ctaT: { color: colors.onBrandPrimary, fontSize: 17, fontWeight: "700" },
 });
-
