@@ -42,7 +42,7 @@ export async function startTrip(rideId:string) {
   if(error)throw error; return data?.[0] as {ride_status:string;final_waiting_fee:number;billable_waiting_minutes:number};
 }
 export async function completeTrip(rideId:string) {
-  const {data:ride,error:rideError}=await supabase.from("rides").select("payment_method").eq("id",rideId).single();
+  const {data:ride,error:rideError}=await supabase.from("rides").select("payment_method,payment_status").eq("id",rideId).single();
   if(rideError)throw rideError;
   const {error}=await supabase.rpc("complete_ride_trip",{p_ride_id:rideId}); if(error)throw error;
   if(ride?.payment_method==="card"){
@@ -98,6 +98,10 @@ export async function cancelRide(rideId:string,reason:string) {
   if(ride?.payment_method==="card"){
     const {error:cancelPaymentError}=await supabase.functions.invoke("paystack-cancel-ride",{body:{ride_id:rideId}});
     if(cancelPaymentError)throw cancelPaymentError;
+  } else if(ride?.payment_method==="eft"&&ride.payment_status==="paid"&&Number(data?.[0]?.refund_amount??0)>0){
+    const {data:refundData,error:refundError}=await supabase.functions.invoke("paystack-refund",{body:{ride_id:rideId,amount:Number(data[0].refund_amount),reason:"Lotty Go cancelled ride"}});
+    if(refundError)throw refundError;
+    if(refundData?.error)throw new Error(refundData.error);
   }
   return (data?.[0] ?? null) as {
     cancelled_status:string;
