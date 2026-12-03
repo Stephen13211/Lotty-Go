@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, spacing } from "@/src/theme";
 
 const COPY: Record<string,{title:string;body:string;note:string}> = {
-  payment:{title:"Payment methods",body:"Cash is available for rides. Card payments will be enabled when Lotty Go's approved payment gateway and payout provider are connected.",note:"No card details are collected or stored by this app at this stage."},
+  payment:{title:"Payment methods",body:"Choose cash or card when booking a ride. For card rides, Paystack securely collects your card details and places a temporary authorisation hold after a driver accepts. The final fare is captured when the trip is completed; any unused hold is released.",note:"Lotty Go does not store your card number or CVV. Card rides are only offered to drivers with a verified Paystack payout account."},
   saved:{title:"Saved places",body:"Home and work address shortcuts are planned for a future update.",note:"You can still search for any pickup or destination on the ride screen."},
   safety:{title:"Safety and privacy",body:"Use the active-trip emergency button to call 112 in South Africa and save a trusted emergency contact in your account.",note:"Emergency contacts are stored for reference; Lotty Go does not automatically call or message them. For immediate danger, contact emergency services directly."},
   support:{title:"Help and support",body:"Submit a report about a trip, fare, lost item, conduct or safety concern.",note:"Reports are stored securely for authorised Lotty Go administrators to review."},
