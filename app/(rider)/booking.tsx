@@ -79,7 +79,15 @@ export default function Booking() {
             <Text style={[s.paymentOptionText, paymentMethod === "card" && { color: "#17130A" }]}>Card</Text>
           </Pressable>
         </View>
-        {paymentMethod === "card" ? <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16 }}>After a driver accepts, authorise a temporary card hold securely through Paystack. Your card details are handled by Paystack.</Text> : null}
+        {paymentMethod === "card" ? (
+          <>
+            <Pressable onPress={() => router.push("/saved-cards")} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, backgroundColor: "#1D180E" }}>
+              <Icon name="credit-card-plus-outline" size={19} color={colors.brandPrimary} />
+              <Text style={{ color: colors.brandPrimary, fontWeight: "800", fontSize: 13 }}>Add or manage saved card</Text>
+            </Pressable>
+            <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16 }}>After a driver accepts, authorise a temporary card hold securely through Paystack. Your card details are handled by Paystack.</Text>
+          </>
+        ) : null}
         <Pressable onPress={confirm} disabled={busy} style={({ pressed }) => [s.ctaShell, { opacity: busy ? 0.8 : 1 }, pressed && { transform: [{ scale: 0.985 }] }]}>
           <LinearGradient colors={["#F9E27D", "#D4AF37", "#A77C20"]} style={s.cta}>
             {busy ? <ActivityIndicator color={colors.onBrandPrimary} /> : <Text style={s.ctaT}>Confirm ride</Text>}
