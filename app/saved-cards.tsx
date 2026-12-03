@@ -1,7 +1,6 @@
 import Icon from "@react-native-vector-icons/material-design-icons";
 import { useCallback, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View, ActivityIndicator } from "react-native";
-import { Alert } from "@/src/lib/alert";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View, ActivityIndicator } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/src/lib/supabase";
