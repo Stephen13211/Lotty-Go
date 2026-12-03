@@ -12,7 +12,7 @@ Deno.serve(async (req: Request) => {
   const url = Deno.env.get("SUPABASE_URL") ?? "";
   const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  const secret = Deno.env.get("PAYSTACK_LIVE_SECRET_KEY") ?? "";
+  const secret = Deno.env.get("PAYSTACK_LIVE_SECRET_KEY") ?? Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
   if (!url || !anon || !service || !secret.startsWith("sk_live_")) return reply({ error: "Payment service is not configured." }, 503);
   const auth = createClient(url, anon, { auth: { persistSession: false } });
   const { data: authData, error: authError } = await auth.auth.getUser(token);
