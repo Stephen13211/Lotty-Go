@@ -2,7 +2,7 @@ import { supabase } from "./supabase";
 
 export type RideType = "lotty_x" | "lotty_comfort" | "lotty_xl" | "courier_motorcycle";
 export type RideStatus = "requested" | "accepted" | "in_progress" | "completed" | "cancelled";
-export type PaymentMethod = "cash" | "card" | "eft";
+export type PaymentMethod = "cash" | "card";
 export type Ride = {
  id:string;rider_id:string;driver_id:string|null;
  pickup_address:string;pickup_lat:number;pickup_lng:number;
@@ -87,7 +87,7 @@ export async function listOpenRides(driverId:string){
   if(profile.vehicle_type==="motorcycle"&&ride.ride_type!=="courier_motorcycle")return false;
   if(profile.vehicle_type==="car"&&ride.ride_type==="courier_motorcycle")return false;
   if(ride.ride_type==="lotty_xl"&&(!profile.women_service_approved||!profile.women_service_enabled))return false;
-  if((ride.payment_method==="card"||ride.payment_method==="eft")&&(profile.payout_provider!=="paystack"||!profile.payout_recipient_id||profile.payout_status!=="verified"))return false;
+  if(ride.payment_method==="card"&&(profile.payout_provider!=="paystack"||!profile.payout_recipient_id||profile.payout_status!=="verified"))return false;
   return haversineKm({latitude:availability.latitude!,longitude:availability.longitude!},{latitude:ride.pickup_lat,longitude:ride.pickup_lng})<=20;
  }).sort((a:Ride,b:Ride)=>haversineKm({latitude:availability.latitude!,longitude:availability.longitude!},{latitude:a.pickup_lat,longitude:a.pickup_lng})-haversineKm({latitude:availability.latitude!,longitude:availability.longitude!},{latitude:b.pickup_lat,longitude:b.pickup_lng})) as Ride[];
 }
