@@ -19,7 +19,36 @@ Deno.serve(async(req:Request)=>{
  const admin=createClient(url,service,{auth:{persistSession:false}});
  try{
   const {data:payment,error:pe}=await admin.from("payments").select("id,ride_id,rider_id,total_fare,preauthorization_amount,preauthorization_status,collection_status,payment_method,gateway_reference").eq("gateway","paystack").eq("gateway_reference",reference).maybeSingle();
-  if(pe)throw pe;if(!payment)return reply({error:"Payment reference not found."},404);
+  if(pe)throw pe;
+  if(!payment){
+   const {data:setup,error:setupError}=await admin.from("rider_card_setup_sessions").select("reference,rider_id,amount,status").eq("reference",reference).maybeSingle();
+   if(setupError)throw setupError;if(!setup)return reply({error:"Payment reference not found."},404);
+   if(eventName==="preauthorization.reserve.success"){
+    const verify=await fetch(`https://api.paystack.co/preauthorization/verify/${encodeURIComponent(reference)}`,{headers:{Authorization:`Bearer ${secret}`}});
+    const verified=await verify.json().catch(()=>({})),d=verified.data,auth=d?.authorization??{};
+    if(!verify.ok||verified.status!==true||d?.currency!=="ZAR"||Number(d?.amount)!==100)return reply({error:"Card verification could not be confirmed."},400);
+    if(auth.reusable===true&&typeof auth.authorization_code==="string"&&typeof auth.signature==="string"){
+     const {count,error:countError}=await admin.from("rider_saved_cards").select("id",{count:"exact",head:true}).eq("rider_id",setup.rider_id);
+     if(countError)throw countError;
+     const {error:saveError}=await admin.from("rider_saved_cards").upsert({rider_id:setup.rider_id,authorization_code:auth.authorization_code,card_signature:auth.signature,last4:String(auth.last4??"").slice(-4),exp_month:auth.exp_month?String(auth.exp_month):null,exp_year:auth.exp_year?String(auth.exp_year):null,brand:auth.brand??null,card_type:auth.card_type??null,bank:auth.bank??null,reusable:true,is_default:(count??0)===0,updated_at:new Date().toISOString()},{onConflict:"rider_id,card_signature"});
+     if(saveError)throw saveError;
+    }
+    await admin.from("rider_card_setup_sessions").update({status:auth.reusable===true?"releasing":"not_reusable",updated_at:new Date().toISOString()}).eq("reference",reference);
+    const release=await fetch("https://api.paystack.co/preauthorization/release",{method:"POST",headers:{Authorization:`Bearer ${secret}`,"Content-Type":"application/json"},body:JSON.stringify({reference})});
+    const releaseData=await release.json().catch(()=>({}));
+    if(!release.ok||releaseData.status!==true){await admin.from("rider_card_setup_sessions").update({status:"release_failed",updated_at:new Date().toISOString()}).eq("reference",reference);return reply({error:"Card token saved if reusable, but the R1 verification hold release needs attention."},500);}
+    return reply({received:true,processed:auth.reusable===true?"card_saved_and_hold_release_requested":"card_not_reusable_hold_release_requested"});
+   }
+   if(eventName==="preauthorization.release.success"){
+    await admin.from("rider_card_setup_sessions").update({status:"released",updated_at:new Date().toISOString()}).eq("reference",reference);
+    return reply({received:true,processed:"card_verification_hold_released"});
+   }
+   if(eventName==="preauthorization.release.failed"){
+    await admin.from("rider_card_setup_sessions").update({status:"release_failed",updated_at:new Date().toISOString()}).eq("reference",reference);
+    return reply({received:true,processed:"card_verification_release_failed"});
+   }
+   return reply({received:true,ignored:eventName||"unknown"});
+  }
   if(eventName.startsWith("preauthorization.")){
    const verify=await fetch(`https://api.paystack.co/preauthorization/verify/${encodeURIComponent(reference)}`,{headers:{Authorization:`Bearer ${secret}`}});
    const verified=await verify.json().catch(()=>({}));const data=verified.data;
