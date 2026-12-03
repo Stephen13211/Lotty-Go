@@ -1,7 +1,6 @@
 import Icon from "@react-native-vector-icons/material-design-icons";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Alert } from "@/src/lib/alert";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Ride } from "@/src/lib/rides";
 import { cancelRide } from "@/src/lib/activeRide";
