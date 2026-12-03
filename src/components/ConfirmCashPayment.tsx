@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Pressable, Text } from "react-native";
+import { Pressable, Text } from "react-native";
+import { Alert } from "@/src/lib/alert";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/src/lib/supabase";
 import { colors, radius, spacing } from "@/src/theme";
