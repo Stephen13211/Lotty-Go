@@ -67,25 +67,45 @@ Deno.serve(async (req: Request) => {
       .eq("id", ride.id).eq("payment_status", "unpaid");
     if (rideUpdateError) throw rideUpdateError;
 
+    const split = {
+      name: `Lotty Go ride ${ride.id.slice(0, 8)}`,
+      type: "percentage",
+      currency: "ZAR",
+      subaccounts: [{ subaccount: driver.payout_recipient_id, share: 82 }],
+      bearer_type: "account",
+    };
+    const metadata = { ride_id: ride.id, rider_id: ride.rider_id, driver_id: ride.driver_id, platform_share_percent: 18, driver_share_percent: 82 };
+    const { data: savedCard, error: savedCardError } = await admin.from("rider_saved_cards")
+      .select("authorization_code,last4,brand").eq("rider_id", ride.rider_id).eq("reusable", true)
+      .eq("is_default", true).limit(1).maybeSingle();
+    if (savedCardError) throw savedCardError;
+    if (savedCard?.authorization_code) {
+      const reserveResponse = await fetch("https://api.paystack.co/preauthorization/reserve_authorization", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: authData.user.email, amount: String(amountCents), currency: "ZAR", reference,
+          authorization_code: savedCard.authorization_code, split, expire_action: "release", expire_after_days: 1,
+          callback_url: "https://oqcmwtfjgphumnhnjrpz.supabase.co/functions/v1/paystack-callback", metadata,
+        }),
+      });
+      const reservePayload = await reserveResponse.json().catch(() => ({}));
+      if (reserveResponse.ok && reservePayload.status === true) {
+        return reply({ reserved_without_checkout: true, reference, amount: fare, reserved_amount: reserveAmount, currency: "ZAR", card_last4: savedCard.last4, card_brand: savedCard.brand, message: "Your saved card was used. Waiting for Paystack to confirm the reservation." });
+      }
+      await admin.from("rider_saved_cards").update({ reusable: false, is_default: false, updated_at: new Date().toISOString() })
+        .eq("rider_id", ride.rider_id).eq("authorization_code", savedCard.authorization_code);
+      await admin.from("payments").update({ preauthorization_status: "capture_failed" }).eq("ride_id", ride.id).eq("gateway_reference", reference);
+      await admin.from("rides").update({ payment_status: "unpaid" }).eq("id", ride.id).eq("payment_status", "pending");
+      return reply({ error: reservePayload.message ?? "Your saved card could not be authorised. Please remove it and use another card." }, 400);
+    }
     const initResponse = await fetch("https://api.paystack.co/preauthorization/initialize", {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        email: authData.user.email,
-        amount: String(amountCents),
-        currency: "ZAR",
-        reference,
-        split: {
-          name: `Lotty Go ride ${ride.id.slice(0, 8)}`,
-          type: "percentage",
-          currency: "ZAR",
-          subaccounts: [{ subaccount: driver.payout_recipient_id, share: 82 }],
-          bearer_type: "account",
-        },
-        expire_action: "release",
-        expire_after_days: 1,
-        callback_url: "https://oqcmwtfjgphumnhnjrpz.supabase.co/functions/v1/paystack-callback",
-        metadata: { ride_id: ride.id, rider_id: ride.rider_id, driver_id: ride.driver_id, platform_share_percent: 18, driver_share_percent: 82 },
+        email: authData.user.email, amount: String(amountCents), currency: "ZAR", reference, split,
+        expire_action: "release", expire_after_days: 1,
+        callback_url: "https://oqcmwtfjgphumnhnjrpz.supabase.co/functions/v1/paystack-callback", metadata,
       }),
     });
     const payload = await initResponse.json().catch(() => ({}));
