@@ -18,6 +18,7 @@ export default function Profile() {
   <View style={s.sec}>{rows.map(([icon,label,desc,target])=><Pressable key={label} onPress={()=>router.push(target==="settings"?"/settings":target==="cards"?"/saved-cards":{pathname:"/settings-detail",params:{section:target}})} style={s.row}>
    <Icon name={icon as any} size={21} color={colors.brandPrimary}/><View style={{flex:1}}><Text style={{color:colors.onSurface,fontWeight:"700"}}>{label}</Text><Text style={{color:colors.muted,fontSize:11}}>{desc}</Text></View><Icon name="chevron-right" size={20} color={colors.muted}/>
   </Pressable>)}</View>
+  <Pressable style={s.row} onPress={()=>router.push("/report-issue")}><Icon name="account-question-outline" size={22} color={colors.brandPrimary}/><View style={{flex:1}}><Text style={s.rowTitle}>Help and support</Text><Text style={s.sub}>Email Lotty Go or send us a support request</Text></View><Icon name="chevron-right" size={20} color={colors.muted}/></Pressable>
   <Pressable onPress={async()=>{await setRole("driver");router.replace("/driver-application");}} style={s.switch}><Icon name="steering" size={18} color={colors.onBrandSecondary}/><Text style={{color:colors.onBrandSecondary,fontWeight:"700"}}>Become a Driver</Text></Pressable>
  </View>;
 }

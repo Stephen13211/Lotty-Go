@@ -35,7 +35,7 @@ export default function Settings() {
       <Item icon="account-heart-outline" title="Lotty Women preference" detail="Switch optional Lotty Women trips on or off after approval" onPress={() => router.push("/driver-application")} />
     </View> : <View style={s.group}>
       <Text style={s.heading}>RIDING</Text>
-      <Item icon="credit-card-outline" title="Payment methods" detail="Add and manage your saved bank cards" onPress={() => router.push("/saved-cards")} />
+      <Item icon="credit-card-outline" title="Payment methods" detail="Manage saved cards; use bank transfer at ride checkout" onPress={() => router.push("/saved-cards")} />
       <Item icon="map-marker-outline" title="Saved places" detail="Manage home and work locations" onPress={() => router.push({ pathname: "/settings-detail", params: { section: "saved" } })} />
     </View>}
     {isAdmin ? <View style={s.group}><Text style={s.heading}>ADMINISTRATION</Text><Item icon="clipboard-check-outline" title="Driver approvals" detail="Review and approve driver applications" onPress={() => router.push("/admin-review")} /><Item icon="support-agent" title="Support and safety reports" detail="Review trip issues and emergency reports" onPress={() => router.push("/admin-support")} /><Item icon="cash-check" title="Cash commission settlements" detail="Track 25% commission received from drivers" onPress={() => router.push("/admin-settlements")} /><Item icon="timer-outline" title="Waiting fee settings" detail="Set the free period and per-minute charge" onPress={() => router.push("/admin-waiting-fees")} /></View> : null}

@@ -9,7 +9,8 @@ Deno.serve(async(req:Request)=>{
  if(!url||!anon||!service||!secret.startsWith("sk_live_"))return reply({error:"Live refund service is not configured."},503);
  const auth=createClient(url,anon,{auth:{persistSession:false}});
  const {data:authData,error:authError}=await auth.auth.getUser(token);
- if(authError||!authData.user||authData.user.app_metadata?.role!=="admin")return reply({error:"Admin access required."},403);
+ if(authError||!authData.user)return reply({error:"Session expired. Sign in again."},401);
+ const isAdmin=authData.user.app_metadata?.role==="admin";
  let input:{ride_id?:string;amount?:number;reason?:string};
  try{input=await req.json();}catch{return reply({error:"Invalid request."},400);}
  if(!input.ride_id)return reply({error:"Ride ID is required."},400);
@@ -17,13 +18,15 @@ Deno.serve(async(req:Request)=>{
  try{
   const {data:ride,error:rideError}=await admin.from("rides").select("id,status,payment_method,refund_amount,refund_status,rider_id").eq("id",input.ride_id).maybeSingle();
   if(rideError)throw rideError;if(!ride)return reply({error:"Ride not found."},404);
-  if(ride.payment_method!=="card")return reply({error:"Only card payments can be refunded through Paystack."},409);
+  if(ride.payment_method!=="card"&&ride.payment_method!=="eft")return reply({error:"Only card and bank payments can be refunded through Paystack."},409);
+  if(!isAdmin&&(ride.rider_id!==authData.user.id||ride.status!=="cancelled"))return reply({error:"Only an administrator or the rider of a cancelled ride can request this refund."},403);
   const {data:payment,error:paymentError}=await admin.from("payments").select("id,gateway,gateway_reference,total_fare,collection_status,refund_status,refund_amount").eq("ride_id",ride.id).maybeSingle();
   if(paymentError)throw paymentError;
   if(!payment||payment.gateway!=="paystack"||!payment.gateway_reference||payment.collection_status!=="paid")return reply({error:"No successfully collected Paystack payment exists for this ride."},409);
   if(["pending","processing","needs_attention","processed"].includes(payment.refund_status))return reply({error:"A refund has already been submitted or completed. Check its status before trying again.",refund_status:payment.refund_status},409);
-  const amount=Number(input.amount??ride.refund_amount??payment.total_fare);
+  const amount=isAdmin?Number(input.amount??ride.refund_amount??payment.total_fare):Number(ride.refund_amount);
   if(!Number.isFinite(amount)||amount<=0||amount>Number(payment.total_fare)+0.001)return reply({error:"Refund amount must be greater than zero and no more than the original fare."},400);
+  if(!isAdmin&&Math.abs(amount-Number(ride.refund_amount))>0.001)return reply({error:"The refund amount does not match the cancellation refund calculated by Lotty Go."},403);
   const cents=Math.round(amount*100);
   const {data:claimed,error:claimError}=await admin.from("payments").update({refund_amount:amount,refund_status:"pending",refund_reason:String(input.reason??"Lotty Go ride refund").slice(0,300),refund_initiated_at:new Date().toISOString()}).eq("id",payment.id).in("refund_status",["not_applicable","failed"]).select("id").maybeSingle();
   if(claimError)throw claimError;if(!claimed)return reply({error:"A refund request is already being handled. Refresh the refund status."},409);

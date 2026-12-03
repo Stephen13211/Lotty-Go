@@ -21,7 +21,7 @@ export default function Booking() {
   const dropoff = useMemo(() => ({ latitude: pickup.latitude + 0.04, longitude: pickup.longitude + 0.03 }), [pLat, pLng]);
   const km = useMemo(() => haversineKm(pickup, dropoff), [pLat, pLng]);
   const [sel, setSel] = useState<RideType>("lotty_x");
-  const [paymentMethod, setPaymentMethod] = useState<"cash" | "card">("cash");
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "card" | "eft">("cash");
   const canUseLottyWomen = session?.user?.user_metadata?.gender === "female";
   const [busy, setBusy] = useState(false);
 
@@ -78,8 +78,12 @@ export default function Booking() {
             <Icon name="credit-card-outline" size={20} color={paymentMethod === "card" ? "#17130A" : colors.goldLight} />
             <Text style={[s.paymentOptionText, paymentMethod === "card" && { color: "#17130A" }]}>Card</Text>
           </Pressable>
+          <Pressable onPress={() => setPaymentMethod("eft")} style={[s.paymentOption, paymentMethod === "eft" && s.paymentOptionActive]}>
+            <Icon name="bank-outline" size={20} color={paymentMethod === "eft" ? "#17130A" : colors.goldLight} />
+            <Text style={[s.paymentOptionText, paymentMethod === "eft" && { color: "#17130A" }]}>Bank</Text>
+          </Pressable>
         </View>
-        {paymentMethod === "card" ? <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16 }}>Your driver must have a verified payout account. After a driver accepts, you’ll authorise a temporary card hold securely through Paystack before the trip starts. Your card details are entered on Paystack, not stored in Lotty Go.</Text> : null}
+        {paymentMethod === "card" ? <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16 }}>After a driver accepts, authorise a temporary card hold securely through Paystack. Your card details are handled by Paystack.</Text> : paymentMethod === "eft" ? <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16 }}>Pay securely from your South African bank using Paystack Instant EFT (Ozow) after your driver accepts. Your bank login stays with your bank; banking details are not stored in Lotty Go.</Text> : null}
         <Pressable onPress={confirm} disabled={busy} style={({ pressed }) => [s.ctaShell, { opacity: busy ? 0.8 : 1 }, pressed && { transform: [{ scale: 0.985 }] }]}>
           <LinearGradient colors={["#F9E27D", "#D4AF37", "#A77C20"]} style={s.cta}>
             {busy ? <ActivityIndicator color={colors.onBrandPrimary} /> : <Text style={s.ctaT}>Confirm ride</Text>}
