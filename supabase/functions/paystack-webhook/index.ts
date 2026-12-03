@@ -49,7 +49,7 @@ Deno.serve(async(req:Request)=>{
     return reply({received:true,processed:"reservation_confirmed"});
    }
    if(eventName==="preauthorization.capture.success"){
-    const amount=Number(data.amount);if(!Number.isFinite(amount)||amount!==Math.round(Number(payment.total_fare)*100))return reply({error:"Captured amount does not match the final fare."},400);
+    const amount=Number(data.captured_amount);if(!Number.isFinite(amount)||amount!==Math.round(Number(payment.total_fare)*100))return reply({error:"Captured amount does not match the final fare."},400);
     await admin.from("payments").update({preauthorization_status:"captured",collection_status:"paid",captured_amount:amount/100,paid_at:new Date().toISOString(),driver_payout_status:"pending",lotty_settlement_status:"pending"}).eq("id",payment.id);
     await admin.from("rides").update({payment_status:"paid"}).eq("id",payment.ride_id);
     return reply({received:true,processed:"capture_confirmed"});
