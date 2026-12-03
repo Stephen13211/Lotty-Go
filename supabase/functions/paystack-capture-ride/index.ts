@@ -7,7 +7,7 @@ Deno.serve(async(req:Request)=>{
  if(req.method!=="POST")return reply({error:"Method not allowed."},405);
  const token=(req.headers.get("Authorization")??"").replace(/^Bearer\s+/i,"").trim();
  if(!token)return reply({error:"Sign in required."},401);
- const url=Deno.env.get("SUPABASE_URL")??"",anon=Deno.env.get("SUPABASE_ANON_KEY")??Deno.env.get("SUPABASE_PUBLISHABLE_KEY")??"",service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"",secret=Deno.env.get("PAYSTACK_LIVE_SECRET_KEY")??"";
+ const url=Deno.env.get("SUPABASE_URL")??"",anon=Deno.env.get("SUPABASE_ANON_KEY")??Deno.env.get("SUPABASE_PUBLISHABLE_KEY")??"",service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"",secret=Deno.env.get("PAYSTACK_LIVE_SECRET_KEY")??Deno.env.get("PAYSTACK_SECRET_KEY")??"";
  if(!url||!anon||!service||!secret.startsWith("sk_live_"))return reply({error:"Payment service is not configured."},503);
  const auth=createClient(url,anon,{auth:{persistSession:false}}),{data:ad,error:ae}=await auth.auth.getUser(token);
  if(ae||!ad.user)return reply({error:"Session expired. Sign in again."},401);
