@@ -24,7 +24,7 @@ Deno.serve(async(req:Request)=>{
    const rawStatus=String(event.data?.status??eventName.slice(7)).toLowerCase();
    const status=rawStatus==="processed"?"processed":rawStatus==="processing"?"processing":rawStatus==="needs-attention"?"needs_attention":rawStatus==="failed"?"failed":"pending";
    await admin.from("payments").update({refund_status:status,refund_reference:event.data?.refund_reference??payment.refund_reference??null}).eq("id",payment.id);
-   await admin.from("rides").update({refund_status:status==="processed"?"refunded":status==="failed"?"failed":"processing"}).eq("id",payment.ride_id);
+   await admin.from("rides").update({refund_status:status==="processed"?"refunded":status==="failed"?"failed":status==="pending"?"pending":"processing"}).eq("id",payment.ride_id);
    return reply({received:true,processed:"refund_"+status});
   }
   if(!payment){
