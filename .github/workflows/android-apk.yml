@@ -1,7 +1,9 @@
 name: Lotty Go Android APK
 
 on:
-  # Manual only: routine app changes do not start extra APK builds.
+  push:
+    branches:
+      - feature/driver-background-availability
   workflow_dispatch:
 
 jobs:
