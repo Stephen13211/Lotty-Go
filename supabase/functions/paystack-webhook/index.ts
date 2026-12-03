@@ -107,33 +107,6 @@ Deno.serve(async(req:Request)=>{
    }
    return reply({received:true,ignored:eventName});
   }
-  if(eventName==="charge.failed"){
-   await admin.from("payments").update({collection_status:"failed"}).eq("id",payment.id);
-   await admin.from("rides").update({payment_status:"payment_failed"}).eq("id",payment.ride_id);
-   return reply({received:true,processed:"charge_failed"});
-  }
-  if(eventName==="charge.success"){
-   const verify=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+secret}});
-   const payload=await verify.json().catch(()=>({})),tx=payload.data;
-   if(!verify.ok||payload.status!==true||tx?.status!=="success")return reply({error:"Transaction verification failed."},400);
-   if(tx.currency!=="ZAR"||Number(tx.amount)!==Math.round(Number(payment.total_fare)*100))return reply({error:"Verified transaction amount or currency does not match."},400);
-   let metadata:any=tx.metadata??{};if(typeof metadata==="string"){try{metadata=JSON.parse(metadata);}catch{metadata={};}}
-   if(String(metadata?.ride_id??"")!==payment.ride_id)return reply({error:"Ride metadata mismatch."},400);
-   const {data:rideForPayment,error:rideForPaymentError}=await admin.from("rides").select("id,status").eq("id",payment.ride_id).maybeSingle();
-   if(rideForPaymentError)throw rideForPaymentError;
-   if(!rideForPayment)return reply({error:"Ride record is missing."},404);
-   if(rideForPayment.status==="cancelled"){
-    const refundResponse=await fetch("https://api.paystack.co/refund",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({transaction:reference,amount:Number(tx.amount),customer_note:"Lotty Go cancelled ride",merchant_note:"Automatic refund for cancelled ride "+payment.ride_id})});
-    const refundPayload=await refundResponse.json().catch(()=>({}));
-    if(!refundResponse.ok||refundPayload.status!==true)return reply({error:"Payment succeeded after ride cancellation and automatic refund needs admin attention."},500);
-    await admin.from("payments").update({collection_status:"paid",paid_at:new Date().toISOString(),captured_amount:Number(tx.amount)/100,refund_amount:Number(tx.amount)/100,refund_status:"pending",refund_reference:refundPayload.data?.refund_reference??(String(refundPayload.data?.id??"")||null),refund_reason:"Automatic refund: ride cancelled before bank payment confirmation"}).eq("id",payment.id);
-    await admin.from("rides").update({payment_status:"paid",refund_status:"pending",refund_amount:Number(tx.amount)/100}).eq("id",payment.ride_id);
-    return reply({received:true,processed:"payment_refunded_after_ride_cancellation"});
-   }
-   await admin.from("payments").update({collection_status:"paid",paid_at:new Date().toISOString(),captured_amount:Number(tx.amount)/100}).eq("id",payment.id);
-   await admin.from("rides").update({payment_status:"paid"}).eq("id",payment.ride_id);
-   return reply({received:true,processed:true});
-  }
   return reply({received:true,ignored:eventName||"unknown"});
  }catch(e){return reply({error:e instanceof Error?e.message:"Webhook processing failed."},500);}
 });
