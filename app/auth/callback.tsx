@@ -6,9 +6,9 @@ import { colors, spacing } from "@/src/theme";
 
 export default function AuthCallback() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ code?: string; error?: string; error_description?: string }>();
+  const params = useLocalSearchParams<{ code?: string; error?: string; error_description?: string; next?: string }>();
   const handled = useRef(false);
-  const [message, setMessage] = useState("Confirming your email and opening Lotty Go…");
+  const [message, setMessage] = useState("Securing your Lotty Go account…");
 
   useEffect(() => {
     if (handled.current) return;
@@ -16,14 +16,17 @@ export default function AuthCallback() {
     const error = typeof params.error_description === "string"
       ? params.error_description
       : typeof params.error === "string" ? params.error : null;
+    const isPasswordReset = params.next === "reset-password";
 
     if (error) {
       handled.current = true;
-      setMessage("Email verification could not be completed. Please open the verification link again or request a new one.");
+      setMessage(isPasswordReset
+        ? "This password reset link is invalid or has expired. Please request a new reset email."
+        : "Email verification could not be completed. Please open the verification link again or request a new one.");
       return;
     }
     if (!code) {
-      setMessage("Waiting for the verification link…");
+      setMessage("Waiting for your secure account link…");
       return;
     }
 
@@ -33,15 +36,20 @@ export default function AuthCallback() {
       const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
       if (!active) return;
       if (exchangeError) {
-        setMessage("This verification link may have expired. Please request a new verification email and try again.");
+        setMessage(isPasswordReset
+          ? "This password reset link has expired or has already been used. Please request a new reset email."
+          : "This verification link may have expired. Please request a new verification email and try again.");
         return;
       }
-      router.replace("/");
+      if (isPasswordReset) router.replace("/reset-password");
+      else router.replace("/");
     })().catch(() => {
-      if (active) setMessage("Could not finish verification. Please request a new verification email and try again.");
+      if (active) setMessage(isPasswordReset
+        ? "Could not open the password reset session. Please request a new reset email and try again."
+        : "Could not finish verification. Please request a new verification email and try again.");
     });
     return () => { active = false; };
-  }, [params.code, params.error, params.error_description, router]);
+  }, [params.code, params.error, params.error_description, params.next, router]);
 
   return (
     <View style={styles.root}>
