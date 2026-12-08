@@ -83,7 +83,7 @@ Deno.serve(async (request: Request) => {
       primary_contact_name: accountName,
       primary_contact_email: email || undefined,
       primary_contact_phone: profile.phone || undefined,
-      metadata: JSON.stringify({ lotty_go_driver_id: authData.user.id }),
+      metadata: JSON.stringify({ lotty_go_driver_id: authData.user.id, account_type: String(input.account_type ?? "personal") }),
     });
     const subaccountCode = String(subaccount.subaccount_code ?? "");
     if (!/^ACCT_/.test(subaccountCode)) throw new Error("Paystack did not return a valid subaccount code.");
