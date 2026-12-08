@@ -18,7 +18,18 @@ export default function AddCard() {
     setError("");
     try {
       const { data, error: invokeError } = await supabase.functions.invoke("paystack-add-card", { body: {} });
-      if (invokeError) throw invokeError;
+      if (invokeError) {
+        let message = invokeError.message;
+        const context = (invokeError as any).context;
+        if (context && typeof context.json === "function") {
+          try {
+            const body = await context.json();
+            if (typeof body?.error === "string" && body.error.trim()) message = body.error;
+            else if (typeof body?.message === "string" && body.message.trim()) message = body.message;
+          } catch { /* Keep the original invocation error. */ }
+        }
+        throw new Error(message);
+      }
       if (data?.error) throw new Error(data.error);
       if (typeof data?.authorization_url !== "string" || !data.authorization_url.startsWith("https://checkout.paystack.com/")) {
         throw new Error("Paystack did not return a secure card-verification page.");
