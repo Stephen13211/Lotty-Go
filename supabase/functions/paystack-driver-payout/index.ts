@@ -40,7 +40,7 @@ Deno.serve(async (request: Request) => {
 
   try {
     if (input.action === "list_banks") {
-      const data = await paystack("/bank?currency=ZAR&perPage=100", "GET");
+      const data = await paystack("/bank?currency=ZAR&enabled_for_verification=true&perPage=100", "GET");
       return json({ banks: Array.isArray(data) ? data.filter((b: any) => b.active && !b.is_deleted).map((b: any) => ({ name: b.name, code: b.code })) : [] });
     }
 
