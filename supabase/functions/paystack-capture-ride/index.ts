@@ -25,7 +25,7 @@ Deno.serve(async(req:Request)=>{
   if(!Number.isFinite(finalFare)||finalFare<=0)return reply({error:"Invalid final fare."},400);
   if(finalFare>reserved+0.001)return reply({error:"The final fare is higher than the authorised amount. The rider must approve an additional amount; Lotty Go will not capture more than the reserved amount."},409);
   const driverShare=Math.round(finalFare*82)/100,lottyShare=Math.round((finalFare-driverShare)*100)/100;
-  const {error:up}=await admin.from("payments").update({total_fare:finalFare,driver_share:driverShare,lotty_share:lottyShare,preauthorization_status:"capturing"}).eq("id",payment.id).eq("preauthorization_status","reserved");
+  const {error:up}=await admin.from("payments").update({driver_id:ride.driver_id,total_fare:finalFare,driver_share:driverShare,lotty_share:lottyShare,preauthorization_status:"capturing"}).eq("id",payment.id).eq("preauthorization_status","reserved");
   if(up)throw up;
   const response=await fetch("https://api.paystack.co/preauthorization/capture",{method:"POST",headers:{Authorization:`Bearer ${secret}`,"Content-Type":"application/json"},body:JSON.stringify({reference:payment.gateway_reference,currency:"ZAR",amount:String(Math.round(finalFare*100))})});
   const result=await response.json().catch(()=>({}));
