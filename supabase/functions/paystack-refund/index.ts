@@ -30,7 +30,8 @@ Deno.serve(async(req:Request)=>{
   const cents=Math.round(amount*100);
   const {data:claimed,error:claimError}=await admin.from("payments").update({refund_amount:amount,refund_status:"pending",refund_reason:String(input.reason??"Lotty Go ride refund").slice(0,300),refund_initiated_at:new Date().toISOString()}).eq("id",payment.id).in("refund_status",["not_applicable","failed"]).select("id").maybeSingle();
   if(claimError)throw claimError;if(!claimed)return reply({error:"A refund request is already being handled. Refresh the refund status."},409);
-  const verifyPath=payment.gateway_transaction_id?"/transaction/"+encodeURIComponent(payment.gateway_transaction_id):"/transaction/verify/"+encodeURIComponent(payment.gateway_reference);\n  const verifyResponse=await fetch("https://api.paystack.co"+verifyPath,{headers:{Authorization:"Bearer "+secret}});
+  const verifyPath=payment.gateway_transaction_id?"/transaction/"+encodeURIComponent(payment.gateway_transaction_id):"/transaction/verify/"+encodeURIComponent(payment.gateway_reference);
+  const verifyResponse=await fetch("https://api.paystack.co"+verifyPath,{headers:{Authorization:"Bearer "+secret}});
   const verifyPayload=await verifyResponse.json().catch(()=>({}));
   if(!verifyResponse.ok||verifyPayload.status!==true||verifyPayload.data?.status!=="success"||verifyPayload.data?.currency!=="ZAR"){
    await admin.from("payments").update({refund_status:"failed"}).eq("id",payment.id);
