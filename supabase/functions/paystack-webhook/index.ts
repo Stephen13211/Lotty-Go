@@ -27,7 +27,7 @@ Deno.serve(async(req:Request)=>{
    await admin.from("payments").update({driver_payout_status:transferStatus}).eq("id",payout.id);
    return reply({received:true,processed:"driver_transfer_"+transferStatus});
   }
-  const {data:payment,error:pe}=await admin.from("payments").select("id,ride_id,rider_id,driver_id,total_fare,preauthorization_amount,preauthorization_status,collection_status,payment_method,gateway_reference,refund_reference,payout_provider_reference,driver_payout_status").eq("gateway","paystack").eq("gateway_reference",reference).maybeSingle();
+  const {data:payment,error:pe}=await admin.from("payments").select("id,ride_id,rider_id,driver_id,total_fare,driver_share,preauthorization_amount,preauthorization_status,collection_status,payment_method,gateway_reference,refund_reference,payout_provider_reference,driver_payout_status").eq("gateway","paystack").eq("gateway_reference",reference).maybeSingle();
   if(pe)throw pe;
   if(payment && eventName.startsWith("refund.")){
    const rawStatus=String(event.data?.status??eventName.slice(7)).toLowerCase();
@@ -110,7 +110,7 @@ Deno.serve(async(req:Request)=>{
      const {error:saveError}=await admin.from("rider_saved_cards").upsert({rider_id:payment.rider_id,authorization_code:auth.authorization_code,card_signature:auth.signature,last4:String(auth.last4??"").slice(-4),exp_month:auth.exp_month?String(auth.exp_month):null,exp_year:auth.exp_year?String(auth.exp_year):null,brand:auth.brand??null,card_type:auth.card_type??null,bank:auth.bank??null,reusable:true,is_default:existingCard?.is_default===true||(count??0)===0,updated_at:new Date().toISOString()},{onConflict:"rider_id,card_signature"});
      if(saveError)throw saveError;
     }
-    await admin.from("payments").update({preauthorization_status:"captured",collection_status:"paid",captured_amount:amount/100,paid_at:new Date().toISOString(),driver_payout_status:"pending",lotty_settlement_status:"pending"}).eq("id",payment.id);
+    await admin.from("payments").update({preauthorization_status:"captured",collection_status:"paid",captured_amount:amount/100,paid_at:new Date().toISOString(),driver_payout_status:payment.payout_provider_reference?payment.driver_payout_status:"pending",lotty_settlement_status:"pending"}).eq("id",payment.id);
     await admin.from("rides").update({payment_status:"paid"}).eq("id",payment.ride_id);
 
     if(payment.driver_id){
@@ -127,7 +127,7 @@ Deno.serve(async(req:Request)=>{
        const transfer=await fetch("https://api.paystack.co/transfer",{
         method:"POST",headers:{Authorization:`Bearer ${secret}`,"Content-Type":"application/json"},
         body:JSON.stringify({
-         source:"balance",amount:String(Math.round(Number(payment.total_fare)*0.82*100)),
+         source:"balance",amount:String(Math.round(Number(payment.driver_share)*100)),
          currency:"ZAR",reference:payoutReference,recipient:driverProfile.payout_transfer_recipient_code,
          reason:"Lotty Go driver earnings - 82% share"
         })
