@@ -52,7 +52,7 @@ export default function AddCard() {
         <Text style={s.secureText}>Your card details are entered on Paystack's secure checkout. Lotty Go does not receive or store your full card number or CVV.</Text>
       </View>
       <View style={s.notice}>
-        <Text style={s.noticeText}>Your bank may temporarily reserve a small amount to verify your card. This is not a purchase. The reservation is released after verification, although your bank may take a little time to show the release.</Text>
+        <Text style={s.noticeText}>Your bank may temporarily place a R5 authorisation hold to verify your card. This is not a purchase or a fare charge. The hold is released after verification, although your bank may take a little time to show the release.</Text>
       </View>
       {error ? <Text style={s.error}>{error}</Text> : null}
       <Pressable onPress={startVerification} disabled={busy} style={({ pressed }) => [s.button, (pressed || busy) && { opacity: 0.82 }]}>
