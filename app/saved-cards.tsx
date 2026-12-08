@@ -76,7 +76,7 @@ export default function SavedCards() {
       </Pressable>
       <View style={s.notice}>
         <Icon name="shield-check-outline" size={20} color={colors.brandPrimary} />
-        <Text style={s.note}>Your bank may temporarily reserve a small amount to verify your card. The reservation is released after verification, although your bank may take a little time to show the release.</Text>
+        <Text style={s.note}>Your bank may temporarily place a R5 authorisation hold to verify your card. This is not a purchase or a fare charge. The hold is released after verification, although your bank may take a little time to show the release.</Text>
       </View>
       <Text style={s.heading}>SAVED CARDS</Text>
       {loading ? <ActivityIndicator color={colors.brandPrimary} /> : cards.length === 0 ? (
