@@ -18,14 +18,32 @@ Deno.serve(async(req:Request)=>{
   const {data:ride,error:re}=await admin.from("rides").select("id,rider_id,driver_id,status,payment_method,cancelled_by,cancellation_fee_amount,refund_amount").eq("id",body.ride_id).maybeSingle();
   if(re)throw re;if(!ride||![ride.rider_id,ride.driver_id].includes(ad.user.id))return reply({error:"Ride not found."},404);
   if(ride.status!=="cancelled"||ride.payment_method!=="card")return reply({error:"This is not a cancelled card ride."},409);
-  const {data:payment,error:pe}=await admin.from("payments").select("id,gateway,gateway_reference,gateway_transaction_id,preauthorization_status,collection_status,refund_status").eq("ride_id",ride.id).maybeSingle();
+  const {data:payment,error:pe}=await admin.from("payments").select("id,gateway,gateway_reference,gateway_transaction_id,preauthorization_status,collection_status,refund_status,refund_reference").eq("ride_id",ride.id).maybeSingle();
   if(pe)throw pe;if(!payment||payment.gateway!=="paystack"||!payment.gateway_reference)return reply({error:"No Paystack payment or reservation was found."},409);
 
   // Captured card money: submit the refund now. Do not leave a refund obligation waiting for a manual action.
   if(payment.preauthorization_status==="captured"||payment.collection_status==="paid"){
    const amount=Number(ride.refund_amount??0);
    if(amount<=0)return reply({already_processed:true,message:"No card refund is due."});
-   if(["pending","processing","needs_attention","processed"].includes(payment.refund_status??""))return reply({already_processed:true,refund_status:payment.refund_status});
+   if(["processing","needs_attention","processed"].includes(payment.refund_status??""))return reply({already_processed:true,refund_status:payment.refund_status});
+   let refundReference=payment.refund_reference as string|null;
+   if(payment.refund_status==="pending"){
+    if(!refundReference?.startsWith("lgcancel_"))return reply({already_processed:true,refund_status:"pending",message:"A refund request is already pending confirmation."});
+    const lookup=await fetch("https://api.paystack.co/refund?reference="+encodeURIComponent(refundReference),{headers:{Authorization:"Bearer "+secret}});
+    const found=await lookup.json().catch(()=>({}));
+    if(!lookup.ok||found.status!==true)return reply({error:"Could not confirm the existing refund with Paystack. No duplicate refund was submitted.",retry_required:true},502);
+    if(Array.isArray(found.data)&&found.data.length){
+     const state=String(found.data[0]?.status??"pending").toLowerCase();
+     const mapped=state==="processed"?"processed":state==="processing"?"processing":state==="needs-attention"?"needs_attention":state==="failed"?"failed":"pending";
+     await admin.from("payments").update({refund_status:mapped,refund_reference:found.data[0]?.reference??refundReference}).eq("id",payment.id);
+     await admin.from("rides").update({refund_status:mapped==="processed"?"refunded":mapped==="failed"?"failed":mapped==="pending"?"pending":"processing"}).eq("id",ride.id);
+     return reply({already_processed:true,refund_status:mapped,amount});
+    }
+   }else{
+    refundReference="lgcancel_"+crypto.randomUUID().replaceAll("-","");
+    const {data:claim,error:claimError}=await admin.from("payments").update({refund_amount:amount,refund_status:"pending",refund_reference:refundReference,refund_reason:ride.cancelled_by===ride.driver_id?"Driver cancelled ride":"Rider cancellation refund",refund_initiated_at:new Date().toISOString()}).eq("id",payment.id).in("refund_status",["not_applicable","failed"]).select("id").maybeSingle();
+    if(claimError)throw claimError;if(!claim)return reply({already_processed:true});
+   }
    let transaction=payment.gateway_transaction_id;
    if(!transaction){
     const vr=await fetch("https://api.paystack.co/preauthorization/verify/"+encodeURIComponent(payment.gateway_reference),{headers:{Authorization:"Bearer "+secret}});
@@ -34,14 +52,12 @@ Deno.serve(async(req:Request)=>{
     transaction=String(vd.data.transaction_id);
     await admin.from("payments").update({gateway_transaction_id:transaction}).eq("id",payment.id);
    }
-   const {data:claim,error:claimError}=await admin.from("payments").update({refund_amount:amount,refund_status:"pending",refund_reason:ride.cancelled_by===ride.driver_id?"Driver cancelled ride":"Rider cancellation refund",refund_initiated_at:new Date().toISOString()}).eq("id",payment.id).in("refund_status",["not_applicable","failed"]).select("id").maybeSingle();
-   if(claimError)throw claimError;if(!claim)return reply({already_processed:true});
-   const rr=await fetch("https://api.paystack.co/refund",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({transaction,amount:Math.round(amount*100),currency:"ZAR",customer_note:"Lotty Go cancelled ride refund",merchant_note:"Ride "+ride.id})});
+   const rr=await fetch("https://api.paystack.co/refund",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({transaction,amount:Math.round(amount*100),currency:"ZAR",reference:refundReference,customer_note:"Lotty Go cancelled ride refund",merchant_note:"Ride "+ride.id})});
    const rd=await rr.json().catch(()=>({}));
    if(!rr.ok||rd.status!==true){await admin.from("payments").update({refund_status:"failed"}).eq("id",payment.id);return reply({error:rd.message??"Paystack did not accept the refund. Please retry."},502);}
    const ps=String(rd.data?.status??"pending").toLowerCase();
    const mapped=ps==="processed"?"processed":ps==="processing"?"processing":ps==="needs-attention"?"needs_attention":"pending";
-   await admin.from("payments").update({refund_status:mapped,refund_reference:rd.data?.refund_reference??(String(rd.data?.id??"")||null)}).eq("id",payment.id);
+   await admin.from("payments").update({refund_status:mapped,refund_reference:rd.data?.reference??rd.data?.refund_reference??refundReference}).eq("id",payment.id);
    await admin.from("rides").update({refund_status:mapped==="processed"?"refunded":mapped==="pending"?"pending":"processing"}).eq("id",ride.id);
    return reply({submitted:true,refund_status:mapped,amount,currency:"ZAR",message:"Refund submitted to Paystack immediately. Your bank controls when the credit appears."});
   }
