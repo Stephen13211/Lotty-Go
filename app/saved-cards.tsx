@@ -1,7 +1,7 @@
 import Icon from "@react-native-vector-icons/material-design-icons";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/src/lib/supabase";
 import { colors, radius, spacing } from "@/src/theme";
@@ -20,7 +20,6 @@ type SavedCard = {
 
 export default function SavedCards() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const [cards, setCards] = useState<SavedCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -69,21 +68,17 @@ export default function SavedCards() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.surface }} contentContainerStyle={{ padding: spacing.xl, paddingTop: insets.top + spacing.lg, gap: spacing.lg }}>
       <Text style={s.title}>Payment methods</Text>
-      <Text style={s.body}>Add a card securely with Paystack to use it for future Lotty Go rides. Only cards Paystack confirms as reusable can be saved.</Text>
-      <Pressable onPress={() => router.push("/add-card")} disabled={busy} style={s.add}>
-        <Icon name="plus" size={19} color={colors.onBrandPrimary} />
-        <Text style={s.addText}>Add card</Text>
-      </Pressable>
+      <Text style={s.body}>Cards are saved automatically after a successful card-paid ride when Paystack confirms the card is reusable. There is no separate card-verification payment.</Text>
       <View style={s.notice}>
         <Icon name="shield-check-outline" size={20} color={colors.brandPrimary} />
-        <Text style={s.note}>Your bank may temporarily place a R5 authorisation hold to verify your card. This is not a purchase or a fare charge. The hold is released after verification, although your bank may take a little time to show the release.</Text>
+        <Text style={s.note}>Choose card when paying for a ride. Once Paystack confirms the ride payment, your reusable card will appear here automatically.</Text>
       </View>
       <Text style={s.heading}>SAVED CARDS</Text>
       {loading ? <ActivityIndicator color={colors.brandPrimary} /> : cards.length === 0 ? (
         <View style={s.empty}>
           <Icon name="credit-card-outline" size={32} color={colors.muted} />
           <Text style={s.emptyTitle}>No saved cards yet</Text>
-          <Text style={s.note}>Your saved cards will appear here after verification.</Text>
+          <Text style={s.note}>Pay for a ride by card. If Paystack confirms the card is reusable, it will be saved here automatically after the ride payment is captured.</Text>
         </View>
       ) : cards.map(card => (
         <View key={card.id} style={s.card}>
@@ -112,8 +107,6 @@ export default function SavedCards() {
 const s = StyleSheet.create({
   title: { fontSize: 28, fontWeight: "900", color: colors.onSurface },
   body: { fontSize: 14, lineHeight: 21, color: colors.onSurfaceSecondary },
-  add: { minHeight: 54, borderRadius: radius.pill, backgroundColor: colors.brandPrimary, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: spacing.sm },
-  addText: { color: colors.onBrandPrimary, fontWeight: "900" },
   heading: { fontSize: 11, fontWeight: "900", letterSpacing: 1, color: colors.muted },
   card: { backgroundColor: "#151517", borderWidth: 1, borderColor: "#55451E", borderRadius: radius.lg, padding: spacing.md, gap: spacing.md },
   cardTop: { flexDirection: "row", alignItems: "center", gap: spacing.md },
