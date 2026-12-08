@@ -9,6 +9,20 @@ export type CardPaymentStart =
       currency: "ZAR";
     }
   | {
+      reserved_without_checkout: true;
+      reference: string;
+      amount: number;
+      reserved_amount: number;
+      currency: "ZAR";
+      card_last4?: string;
+      card_brand?: string;
+      message?: string;
+    }
+  | {
+      already_authorised: true;
+      message: string;
+    }
+  | {
       already_paid: true;
       message: string;
     };
@@ -38,7 +52,7 @@ export async function initiateCardPayment(
     throw new Error(message || "Could not start card payment.");
   }
 
-  if (data?.already_paid) return data as CardPaymentStart;
+  if (data?.already_paid || data?.already_authorised || data?.reserved_without_checkout) return data as CardPaymentStart;
 
   if (typeof data?.authorization_url !== "string") {
     throw new Error(
