@@ -22,7 +22,7 @@ Deno.serve(async(req:Request)=>{
    const {data:payout,error:payoutError}=await admin.from("payments").select("id,driver_payout_status").eq("payout_provider_reference",reference).maybeSingle();
    if(payoutError)throw payoutError;
    if(!payout)return reply({received:true,ignored:"unknown_transfer_reference"});
-   const transferStatus=eventName==="transfer.success"?"paid":(eventName==="transfer.failed"||eventName==="transfer.reversed")?"failed":null;
+   const transferStatus=eventName==="transfer.success"?"paid":(["transfer.failed","transfer.reversed","transfer.abandoned","transfer.blocked","transfer.rejected"].includes(eventName))?"failed":null;
    if(!transferStatus)return reply({received:true,ignored:eventName});
    await admin.from("payments").update({driver_payout_status:transferStatus}).eq("id",payout.id);
    return reply({received:true,processed:"driver_transfer_"+transferStatus});
