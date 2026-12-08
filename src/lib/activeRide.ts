@@ -28,7 +28,7 @@ export async function getActiveRide(userId: string, role: "rider" | "driver") {
 
 export async function getRequestedRide(userId:string) {
   const {data,error}=await supabase.from("rides").select("*").eq("rider_id",userId)
-    .eq("status","requested").order("created_at",{ascending:false}).limit(1).maybeSingle();
+    .eq("status","requested").or("payment_method.eq.cash,payment_status.eq.reserved").order("created_at",{ascending:false}).limit(1).maybeSingle();
   if(error)throw error;
   return data as Ride|null;
 }
