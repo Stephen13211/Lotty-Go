@@ -28,17 +28,10 @@ Deno.serve(async (req: Request) => {
     if (rideError) throw rideError;
     if (!ride || ride.rider_id !== authData.user.id) return reply({ error: "Ride not found for this rider." }, 404);
     if (ride.payment_method !== "card") return reply({ error: "This ride is not set to card payment." }, 400);
-    if (ride.status !== "accepted" || !ride.driver_id) return reply({ error: "A driver must accept the ride before card authorisation." }, 409);
+    if (ride.status !== "requested") return reply({ error: "This ride is no longer awaiting card authorisation." }, 409);
     if (ride.payment_status === "reserved" || ride.payment_status === "paid") return reply({ already_authorised: true, message: "The card reservation is already confirmed." });
     if (!authData.user.email) return reply({ error: "Your account needs an email address for secure card authorisation." }, 400);
-    const { data: driver, error: driverError } = await admin.from("driver_profiles")
-      .select("application_status,payout_provider,payout_recipient_id,payout_status")
-      .eq("user_id", ride.driver_id).maybeSingle();
-    if (driverError) throw driverError;
-    if (!driver || driver.application_status !== "approved" || driver.payout_provider !== "paystack" || !driver.payout_recipient_id || driver.payout_status !== "verified") {
-      return reply({ error: "This driver's Paystack bank account has not been verified. Please choose cash or contact support." }, 409);
-    }
-    const { data: existingPayment, error: existingPaymentError } = await admin.from("payments")
+        const { data: existingPayment, error: existingPaymentError } = await admin.from("payments")
       .select("gateway_reference,preauthorization_status,preauthorization_url")
       .eq("ride_id", ride.id).maybeSingle();
     if (existingPaymentError) throw existingPaymentError;
@@ -55,7 +48,7 @@ Deno.serve(async (req: Request) => {
     const reserveAmount = Math.ceil(fare * 1.25 * 100) / 100;
     const amountCents = Math.round(reserveAmount * 100);
     const { error: saveError } = await admin.from("payments").upsert({
-      ride_id: ride.id, rider_id: ride.rider_id, driver_id: ride.driver_id, total_fare: fare,
+      ride_id: ride.id, rider_id: ride.rider_id, driver_id: null, total_fare: fare,
       preauthorization_amount: reserveAmount, preauthorization_status: "initializing",
       preauthorization_url: null, captured_amount: 0,
       payment_method: "card", driver_share: Math.round(fare * 82) / 100,
@@ -68,14 +61,7 @@ Deno.serve(async (req: Request) => {
       .eq("id", ride.id).eq("payment_status", "unpaid");
     if (rideUpdateError) throw rideUpdateError;
 
-    const split = {
-      name: `Lotty Go ride ${ride.id.slice(0, 8)}`,
-      type: "percentage",
-      currency: "ZAR",
-      subaccounts: [{ subaccount: driver.payout_recipient_id, share: 82 }],
-      bearer_type: "account",
-    };
-    const metadata = { ride_id: ride.id, rider_id: ride.rider_id, driver_id: ride.driver_id, platform_share_percent: 18, driver_share_percent: 82 };
+    const metadata = { ride_id: ride.id, rider_id: ride.rider_id, purpose: "RIDER_RIDE_PREAUTHORISATION" };
     const { data: savedCard, error: savedCardError } = await admin.from("rider_saved_cards")
       .select("authorization_code,last4,brand").eq("rider_id", ride.rider_id).eq("reusable", true)
       .eq("is_default", true).limit(1).maybeSingle();
@@ -86,8 +72,8 @@ Deno.serve(async (req: Request) => {
         headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           email: authData.user.email, amount: String(amountCents), currency: "ZAR", reference,
-          authorization_code: savedCard.authorization_code, split, expire_action: "release", expire_after_days: 1,
-          callback_url: "https://oqcmwtfjgphumnhnjrpz.supabase.co/functions/v1/paystack-callback", metadata,
+          authorization_code: savedCard.authorization_code, expire_action: "release", expire_after_days: 1,
+          callback_url: `https://oqcmwtfjgphumnjrpz.supabase.co/functions/v1/paystack-callback?ride_id=${encodeURIComponent(ride.id)}`, metadata,
         }),
       });
       const reservePayload = await reserveResponse.json().catch(() => ({}));
@@ -104,9 +90,9 @@ Deno.serve(async (req: Request) => {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        email: authData.user.email, amount: String(amountCents), currency: "ZAR", reference, split,
+        email: authData.user.email, amount: String(amountCents), currency: "ZAR", reference,
         expire_action: "release", expire_after_days: 1,
-        callback_url: "https://oqcmwtfjgphumnhnjrpz.supabase.co/functions/v1/paystack-callback", metadata,
+        callback_url: `https://oqcmwtfjgphumnjrpz.supabase.co/functions/v1/paystack-callback?ride_id=${encodeURIComponent(ride.id)}`, metadata,
       }),
     });
     const payload = await initResponse.json().catch(() => ({}));
