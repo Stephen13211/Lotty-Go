@@ -44,7 +44,7 @@ Deno.serve(async (req: Request) => {
     }
     const fare = Number(ride.fare);
     if (!Number.isFinite(fare) || fare < 1) return reply({ error: "Invalid estimated fare." }, 400);
-    const reference = `lottygo-pre-${ride.id.replaceAll("-", "")}-${crypto.randomUUID().replaceAll("-", "")}`;
+    const reference = `lgp-${crypto.randomUUID().replaceAll("-", "").slice(0, 26)}`; // Paystack reference limit: 30 characters.
     const reserveAmount = Math.ceil(fare * 1.25 * 100) / 100;
     const amountCents = Math.round(reserveAmount * 100);
     const { error: saveError } = await admin.from("payments").upsert({
