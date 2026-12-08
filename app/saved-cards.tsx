@@ -7,7 +7,7 @@ import { supabase } from "@/src/lib/supabase";
 import { colors, radius, spacing } from "@/src/theme";
 type SavedCard={id:string;last4:string;exp_month:string|null;exp_year:string|null;brand:string|null;card_type:string|null;bank:string|null;reusable:boolean;is_default:boolean};
 export default function SavedCards(){
- const insets=useSafeAreaInsets();\n const router=useRouter();
+ const insets=useSafeAreaInsets();\n const router=useRouter();\n const router=useRouter();
  const [cards,setCards]=useState<SavedCard[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const load=useCallback(async()=>{setLoading(true);try{const {data,error}=await supabase.functions.invoke("paystack-saved-cards",{body:{action:"list"}});if(error)throw error;setCards(data?.cards??[]);}catch(e:any){Alert.alert("Payment methods",e?.message??"Could not load saved cards.");}finally{setLoading(false);}},[]);
  useFocusEffect(useCallback(()=>{load();},[load]));
@@ -17,8 +17,8 @@ export default function SavedCards(){
   <Text style={s.title}>Payment methods</Text>
   <Text style={s.body}>Add a card here to use it for future rides. Cards are saved only when Paystack confirms they can be reused. Lotty Go stores only the reusable authorization and masked card details — never your full card number or CVV.</Text>
   <View style={s.notice}><Icon name="shield-check-outline" size={20} color={colors.brandPrimary}/><Text style={s.note}>When you book a card ride, Paystack may temporarily reserve an amount for the estimated fare. Only the final ride fare is captured after the trip. Your card is saved for future rides if Paystack confirms it is reusable.</Text></View>
-  <Pressable onPress={()=>router.push("/add-card")} style={s.add}><Icon name="plus" size={19} color={colors.onBrandPrimary}/><Text style={s.addText}>Add card</Text></Pressable>\n  <Text style={s.heading}>SAVED CARDS</Text>
-  {loading?<ActivityIndicator color={colors.brandPrimary}/>:cards.length===0?<View style={s.empty}><Icon name="credit-card-outline" size={32} color={colors.muted}/><Text style={s.emptyTitle}>No saved cards yet</Text><Text style={s.note}>Your card will appear here after your first successful card ride, if it is reusable.</Text></View>:cards.map(card=><View key={card.id} style={s.card}>
+  <Pressable onPress={()=>router.push("/add-card")} style={s.add}><Icon name="plus" size={19} color={colors.onBrandPrimary}/><Text style={s.addText}>Add card</Text></Pressable>\n  <Pressable onPress={()=>router.push("/add-card")} disabled={busy} style={s.add}><Icon name="plus" size={19} color={colors.onBrandPrimary}/><Text style={s.addText}>Add card</Text></Pressable>\n  <Text style={s.heading}>SAVED CARDS</Text>
+  {loading?<ActivityIndicator color={colors.brandPrimary}/>:cards.length===0?<View style={s.empty}><Icon name="credit-card-outline" size={32} color={colors.muted}/><Text style={s.emptyTitle}>No saved cards yet</Text><Text style={s.note}>Your saved cards will appear here after verification.</Text></View>:cards.map(card=><View key={card.id} style={s.card}>
    <View style={s.cardTop}><Icon name="credit-card" size={27} color={colors.brandPrimary}/><View style={{flex:1}}><Text style={s.cardName}>{(card.brand??card.card_type??"Bank card").toUpperCase()} •••• {card.last4}</Text><Text style={s.note}>Expires {card.exp_month??"--"}/{card.exp_year??"----"}{card.bank?" · "+card.bank:""}</Text></View>{card.is_default?<Text style={s.default}>DEFAULT</Text>:null}</View>
    <View style={s.actions}>{!card.is_default?<Pressable onPress={()=>action(card,"default")} style={s.action}><Text style={s.actionText}>Make default</Text></Pressable>:null}<Pressable onPress={()=>action(card,"delete")} style={s.action}><Text style={[s.actionText,{color:colors.error}]}>Remove</Text></Pressable></View>
   </View>)}
