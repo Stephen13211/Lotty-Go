@@ -85,7 +85,7 @@ export default function BankPayoutSetup() {
       <Icon name="shield-check-outline" size={22} color={colors.brandPrimary}/>
       <View style={{ flex: 1 }}>
         <Text style={s.statusTitle}>Payout status: {status.replace("_", " ")}</Text>
-        <Text style={s.muted}>Card split: 82% driver · 18% Lotty Go. Cash rides remain 100% yours.</Text>
+        <Text style={s.muted}>Card earnings: 82% driver · 18% Lotty Go. Cash rides remain 100% yours.</Text>
       </View>
     </View>
     {!approved ? <View style={s.warning}><Text style={s.warningText}>Your driver application must be approved before you can link a payout account.</Text></View> : null}
