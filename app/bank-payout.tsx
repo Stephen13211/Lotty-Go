@@ -15,6 +15,7 @@ export default function BankPayoutSetup() {
   const [selected, setSelected] = useState<Bank | null>(null);
   const [search, setSearch] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
+  const [accountName, setAccountName] = useState("");
   const [accountType, setAccountType] = useState<"personal" | "business">("personal");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -35,10 +36,11 @@ export default function BankPayoutSetup() {
           setBanks(bankResult.data?.banks ?? []);
           setApproved(profile?.application_status === "approved");
           setStatus(profile?.payout_status ?? "not_connected");
-          setRecipientId(profile?.payout_recipient_id ?? null);
-          if(profile?.payout_provider==="paystack"&&profile?.payout_recipient_id){
-            supabase.functions.invoke("paystack-driver-payout",{body:{action:"sync_percentage"}})
-              .then(({error})=>{if(error)console.warn("Could not sync Paystack driver split:",error.message);});
+          setRecipientId(profile?.payout_transfer_recipient_code ?? null);
+          setAccountName(profile?.payout_account_name ?? profile?.legal_name ?? "");
+          if(profile?.payout_transfer_recipient_code && profile?.payout_recipient_id){
+            supabase.functions.invoke("paystack-driver-payout",{body:{action:"refresh_status"}})
+              .then(({data,error})=>{ if(error) console.warn("Could not refresh payout verification:",error.message); else if(data?.payout_status) setStatus(data.payout_status); });
           }
         }
       } catch (e: any) {
@@ -50,24 +52,24 @@ export default function BankPayoutSetup() {
 
   const filtered = useMemo(() => banks.filter(b => b.name.toLowerCase().includes(search.toLowerCase())), [banks, search]);
   const submit = async () => {
-    if (!selected || !/^\d{4,20}$/.test(accountNumber.replace(/\s/g, ""))) {
+    if (!selected || !/^\d{4,20}$/.test(accountNumber.replace(/\s/g, "")) || accountName.trim().length < 3) {
       Alert.alert("Check bank details", "Choose your bank and enter a valid account number.");
       return;
     }
     Alert.alert(
       "Before you continue",
       recipientId
-        ? "This creates a replacement Paystack subaccount. Card rides will be paused until Lotty Go verifies the new bank account. Your previous account will no longer be used for new card rides after the replacement is saved."
-        : "This sends the bank details to Paystack to create a driver subaccount. IMPORTANT: This connects a REAL Paystack LIVE payout subaccount. Only continue if these are the driver's own correct bank details and the driver agrees to receive payouts to this account.",
+        ? "This replaces the driver bank payout account and Paystack transfer recipient."
+        : "This sends the driver's bank details to Paystack to create a payout subaccount and transfer recipient. Continue only with the driver's consent.",
       [{ text: "Not now", style: "cancel" }, { text: "Continue", onPress: async () => {
         setSaving(true);
         try {
           const { data, error } = await supabase.functions.invoke("paystack-driver-payout", {
-            body: { action: recipientId ? "replace_subaccount" : "create_subaccount", bank_code: selected.code, account_number: accountNumber.replace(/\s/g, ""), account_type: accountType },
+            body: { action: recipientId ? "replace_recipient" : "create_recipient", bank_code: selected.code, account_number: accountNumber.replace(/\s/g, ""), account_name: accountName.trim(), account_type: accountType },
           });
           if (error) throw error;
           setStatus(data?.payout_status ?? "pending");
-          if (data?.payout_recipient_id) setRecipientId(data.payout_recipient_id);
+          if (data?.payout_transfer_recipient_code) setRecipientId(data.payout_transfer_recipient_code);
           Alert.alert("Request submitted", data?.message ?? "Paystack returned a payout setup response.");
         } catch (e: any) {
           Alert.alert("Payout setup failed", e?.message ?? "Please try again.");
@@ -97,18 +99,20 @@ export default function BankPayoutSetup() {
       {!filtered.length ? <Text style={s.muted}>No matching bank found.</Text> : null}
     </View>}
     {selected ? <Text style={s.selected}>Selected: {selected.name}</Text> : null}
+    <Text style={s.label}>ACCOUNT HOLDER NAME</Text>
+    <TextInput value={accountName} onChangeText={setAccountName} placeholder="Name registered with the bank" placeholderTextColor={colors.muted} style={s.input} autoCapitalize="words"/>
     <Text style={s.label}>ACCOUNT TYPE</Text>
     <View style={{ flexDirection: "row", gap: spacing.sm }}>
       {(["personal", "business"] as const).map(type => <Pressable key={type} onPress={() => setAccountType(type)} style={[s.type, accountType === type && s.typeActive]}><Text style={{ color: colors.onSurface, fontWeight: "800" }}>{type === "personal" ? "Personal" : "Business"}</Text></Pressable>)}
     </View>
     <Text style={s.label}>ACCOUNT NUMBER</Text>
     <TextInput value={accountNumber} onChangeText={setAccountNumber} keyboardType="number-pad" placeholder="Enter account number" placeholderTextColor={colors.muted} style={s.input} secureTextEntry/>
-    <Text style={s.muted}>Your full account number is sent securely to the Paystack Edge Function and is not stored in the Lotty Go app.</Text>
+    <Text style={s.muted}>Your full account number is sent securely to Paystack and is not stored in Lotty Go. Only the last four digits and Paystack recipient references are saved.</Text>
     <Pressable disabled={!approved || saving || loading || !selected || !accountNumber || (status === "pending" && !!recipientId)} onPress={submit} style={[s.button, (!approved || saving || loading || !selected || !accountNumber || (status === "pending" && !!recipientId)) && { opacity: 0.45 }]}>
       {saving ? <ActivityIndicator color="#fff"/> : <Text style={s.buttonText}>{recipientId ? "Change bank account" : "Connect bank account"}</Text>}
     </Pressable>
-    {status === "pending" && recipientId ? <Text style={s.disclaimer}>Your bank account is awaiting admin verification. You cannot submit another change until this review is complete.</Text> : null}
-    <Text style={s.disclaimer}>Live payout setup: Paystack will receive these real bank details to create a driver subaccount. The account remains pending until its verification is completed in Paystack. Do not submit details unless the driver has explicitly consented. A pending status is not proof that payouts are active.</Text>
+    {status === "pending" && recipientId ? <Text style={s.disclaimer}>Your bank account is awaiting Paystack verification. Card payouts remain disabled until Paystack confirms the account. Open this screen again to refresh its status.</Text> : null}
+    <Text style={s.disclaimer}>Paystack receives these bank details to create a subaccount and transfer recipient. Lotty Go stores the Paystack references, account holder name, bank name and last four digits only. Payouts remain disabled until Paystack marks the subaccount verified.</Text>
   </ScrollView>;
 }
 const s = StyleSheet.create({
