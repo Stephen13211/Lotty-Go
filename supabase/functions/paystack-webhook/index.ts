@@ -66,7 +66,7 @@ Deno.serve(async(req:Request)=>{
     const held=Number(data.amount);if(!Number.isFinite(held)||held!==Math.round(Number(payment.preauthorization_amount)*100))return reply({error:"Reserved amount does not match the stored estimate."},400);
     const {data:rideRow,error:rideRowError}=await admin.from("rides").select("id,status").eq("id",payment.ride_id).maybeSingle();
     if(rideRowError)throw rideRowError;
-    if(!rideRow||rideRow.status!=="accepted"){
+    if(!rideRow||!["requested","accepted"].includes(rideRow.status)){
       await admin.from("payments").update({preauthorization_status:"releasing"}).eq("id",payment.id);
       const releaseResponse=await fetch("https://api.paystack.co/preauthorization/release",{method:"POST",headers:{Authorization:`Bearer ${secret}`,"Content-Type":"application/json"},body:JSON.stringify({reference})});
       const releasePayload=await releaseResponse.json().catch(()=>({}));
@@ -76,7 +76,7 @@ Deno.serve(async(req:Request)=>{
       }
       return reply({received:true,processed:"cancelled_ride_reservation_release_requested"});
     }
-    const {data:updatedRide,error:rideUpdateError}=await admin.from("rides").update({payment_status:"reserved"}).eq("id",payment.ride_id).eq("status","accepted").select("id").maybeSingle();
+    const {data:updatedRide,error:rideUpdateError}=await admin.from("rides").update({payment_status:"reserved"}).eq("id",payment.ride_id).in("status",["requested","accepted"]).select("id").maybeSingle();
     if(rideUpdateError)throw rideUpdateError;
     if(!updatedRide){
       await admin.from("payments").update({preauthorization_status:"releasing"}).eq("id",payment.id);
@@ -84,6 +84,11 @@ Deno.serve(async(req:Request)=>{
       return reply({received:true,processed:"cancelled_ride_reservation_release_requested"});
     }
     return reply({received:true,processed:"reservation_confirmed"});
+   }
+   if(eventName==="preauthorization.reserve.failed"){
+    await admin.from("payments").update({preauthorization_status:"capture_failed",collection_status:"failed"}).eq("id",payment.id);
+    await admin.from("rides").update({payment_status:"payment_failed"}).eq("id",payment.ride_id).eq("status","requested");
+    return reply({received:true,processed:"reservation_failed"});
    }
    if(eventName==="preauthorization.capture.success"){
     const amount=Number(data.captured_amount);if(!Number.isFinite(amount)||amount!==Math.round(Number(payment.total_fare)*100))return reply({error:"Captured amount does not match the final fare."},400);
