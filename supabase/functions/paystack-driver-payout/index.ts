@@ -25,7 +25,7 @@ async function paystack(path: string, method: "GET" | "POST" | "PUT", body?: Rec
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "").trim();
+  const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (!token) return json({ error: "Please sign in again." }, 401);
   const url = Deno.env.get("SUPABASE_URL") ?? "";
   const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? "";
@@ -66,10 +66,10 @@ Deno.serve(async (request: Request) => {
 
     if (input.action !== "create_recipient" && input.action !== "replace_recipient") return json({ error: "Unsupported action." }, 400);
     const bankCode = String(input.bank_code ?? "").trim();
-    const accountNumber = String(input.account_number ?? "").replace(/\\s+/g, "");
+    const accountNumber = String(input.account_number ?? "").replace(/\s+/g, "");
     const accountName = String(input.account_name ?? profile.legal_name ?? "").trim();
-    if (!/^\\d{4,10}$/.test(bankCode)) return json({ error: "Choose a valid South African bank." }, 400);
-    if (!/^\\d{4,20}$/.test(accountNumber)) return json({ error: "Enter a valid bank account number." }, 400);
+    if (!/^\d{4,10}$/.test(bankCode)) return json({ error: "Choose a valid South African bank." }, 400);
+    if (!/^\d{4,20}$/.test(accountNumber)) return json({ error: "Enter a valid bank account number." }, 400);
     if (accountName.length < 3 || accountName.length > 100) return json({ error: "Enter the account holder's name as registered with the bank." }, 400);
     if (input.action === "create_recipient" && profile.payout_transfer_recipient_code) return json({ already_connected: true, payout_status: profile.payout_status, message: "A bank payout recipient is already connected. Use Change bank account to replace it." });
 
