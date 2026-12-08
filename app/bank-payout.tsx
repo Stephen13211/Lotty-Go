@@ -112,7 +112,7 @@ export default function BankPayoutSetup() {
     <Text style={s.label}>ACCOUNT NUMBER</Text>
     <TextInput value={accountNumber} onChangeText={setAccountNumber} keyboardType="number-pad" placeholder="Enter account number" placeholderTextColor={colors.muted} style={s.input} secureTextEntry/>
     <Text style={s.muted}>Your full account number is sent securely to Paystack and is not stored in Lotty Go. Only the last four digits and Paystack recipient references are saved.</Text>
-    <Pressable disabled={!approved || saving || loading || !selected || !accountNumber || (status === "pending" && !!recipientId)} onPress={submit} style={[s.button, (!approved || saving || loading || !selected || !accountNumber || (status === "pending" && !!recipientId)) && { opacity: 0.45 }]}>
+    <Pressable disabled={!approved || saving || loading || !selected || !accountNumber} onPress={submit} style={[s.button, (!approved || saving || loading || !selected || !accountNumber) && { opacity: 0.45 }]}>
       {saving ? <ActivityIndicator color="#fff"/> : <Text style={s.buttonText}>{recipientId ? "Change bank account" : "Connect bank account"}</Text>}
     </Pressable>
     {status === "pending" && recipientId ? <Text style={s.disclaimer}>Your bank account is awaiting Paystack verification. Card payouts remain disabled until Paystack confirms the account. Open this screen again to refresh its status.</Text> : null}
