@@ -84,6 +84,7 @@ export async function listOpenRides(driverId:string){
  const {data,error}=await supabase.from("rides").select("*").eq("status","requested").order("created_at",{ascending:true});
  if(error)throw error;
  return (data??[]).filter((ride:Ride)=>{
+  if(ride.payment_method==="card"&&ride.payment_status!=="reserved")return false;
   if(profile.vehicle_type==="motorcycle"&&ride.ride_type!=="courier_motorcycle")return false;
   if(profile.vehicle_type==="car"&&ride.ride_type==="courier_motorcycle")return false;
   if(ride.ride_type==="lotty_xl"&&(!profile.women_service_approved||!profile.women_service_enabled))return false;
