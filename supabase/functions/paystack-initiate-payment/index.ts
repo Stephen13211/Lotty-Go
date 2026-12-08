@@ -35,7 +35,7 @@ Deno.serve(async (req: Request) => {
       .select("gateway_reference,preauthorization_status,preauthorization_url")
       .eq("ride_id", ride.id).maybeSingle();
     if (existingPaymentError) throw existingPaymentError;
-    if (existingPayment?.preauthorization_status === "reserved") return reply({ already_authorised: true, message: "The card reservation is already confirmed." });
+    if (existingPayment?.preauthorization_status === "reserved") return reply({ already_authorised: true, reference: existingPayment.gateway_reference, message: "The card reservation is already confirmed." });
     if (existingPayment?.preauthorization_status === "initializing" && existingPayment.preauthorization_url) {
       return reply({ authorization_url: existingPayment.preauthorization_url, reference: existingPayment.gateway_reference, resumed: true });
     }
