@@ -3,7 +3,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import BottomSheet, { BottomSheetScrollView } from "@gorhom/bottom-sheet";
 import * as Location from "expo-location";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useRouter } from "expo-router";
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import ActiveRideScreen from "@/src/components/ActiveRideScreen";
@@ -13,6 +14,7 @@ import { useAuth } from "@/src/lib/auth";
 import { advanceRideDispatch, createRide, estimateFare, getNearbyOnlineDrivers, haversineKm, notifyDriverRideOffer, RIDE_OPTIONS, type PaymentMethod, type RideType } from "@/src/lib/rides";
 import { getActiveRide, getRequestedRide } from "@/src/lib/activeRide";
 import { colors, radius, spacing } from "@/src/theme";
+import { initiateCardPayment } from "@/src/lib/payments";
 
 type Coords = { latitude: number; longitude: number };
 type Place = { label: string; coords: Coords };
@@ -109,6 +111,7 @@ function PlaceInput({ label, value, placeholder, icon, onChangeText, onSelect, r
 
 export default function RiderHome() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const sheetRef = useRef<BottomSheet>(null);
   const notifiedOffers = useRef<Set<string>>(new Set());
   const snaps = useMemo(() => ["48%", "76%"], []);
@@ -283,13 +286,29 @@ export default function RiderHome() {
         distance_km: Number(km.toFixed(2)),
       });
 
-      // Put the newly-created request into the matching screen immediately.
-      // This prevents a second tap creating a duplicate while polling catches up.
+      if (payment === "card") {
+        // Do not expose the request to driver matching until Paystack confirms
+        // the estimated-fare preauthorisation through the signed webhook.
+        const cardStart = await initiateCardPayment(created.id);
+        if ("authorization_url" in cardStart) {
+          await Linking.openURL(cardStart.authorization_url);
+          Alert.alert("Authorise your card", "Complete the secure Paystack step. Lotty Go will only look for a driver after the bank authorises the estimated fare.");
+          return;
+        }
+        if ("reserved_without_checkout" in cardStart || "already_authorised" in cardStart) {
+          router.replace({ pathname: "/payment-result", params: { ride_id: created.id, reference: cardStart.reference } });
+          return;
+        }
+        if ("already_paid" in cardStart) {
+          router.replace("/(rider)/trips");
+          return;
+        }
+        throw new Error("Could not start card authorisation.");
+      }
+
+      // Cash requests keep the existing immediate matching behaviour.
       queryClient.setQueryData(["requested-ride", session.user.id], created);
       queryClient.invalidateQueries({ queryKey: ["active-ride", session.user.id, "rider"] });
-
-      // Ride creation is already successful at this point. A temporary dispatch
-      // error must not tell the rider the request failed or invite a duplicate.
       try {
         await advanceRideDispatch(created.id);
       } catch (dispatchError: any) {
@@ -405,7 +424,7 @@ export default function RiderHome() {
               {payment === "card" ? <Icon name="check-circle" size={18} color={colors.brandPrimary} /> : null}
             </Pressable>
           </View>
-          <Text style={s.paymentNote}>{payment === "card" ? "Card payment is collected securely after the trip, once the final fare and any waiting fee are known. Only drivers with verified Paystack bank accounts can accept card rides." : "Cash rides are paid directly to the driver. Lotty Go does not take a commission from cash fares."}</Text>
+          <Text style={s.paymentNote}>{payment === "card" ? "Enter your card details and authorise a temporary hold for the estimated fare before Lotty Go searches for a driver. The final fare is captured after the trip, and any unused amount is released. Your card is saved for future rides only if Paystack confirms it is reusable." : "Cash rides are paid directly to the driver. Lotty Go does not take a commission from cash fares."}</Text>
           <Pressable onPress={confirmRide} disabled={busy || !!requestedRide || selectedOption.available === false}
             style={({ pressed }) => [s.ctaShell, (busy || selectedOption.available === false) && { opacity: 0.55 }, pressed && { transform: [{ scale: 0.985 }] }]}>
             <LinearGradient colors={["#F9E27D", "#D4AF37", "#A77C20"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.cta}>
