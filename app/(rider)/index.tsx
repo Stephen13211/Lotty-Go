@@ -424,7 +424,7 @@ export default function RiderHome() {
               {payment === "card" ? <Icon name="check-circle" size={18} color={colors.brandPrimary} /> : null}
             </Pressable>
           </View>
-          <Text style={s.paymentNote}>{payment === "card" ? "Enter your card details and authorise a temporary hold for the estimated fare before Lotty Go searches for a driver. The final fare is captured after the trip, and any unused amount is released. Your card is saved for future rides only if Paystack confirms it is reusable." : "Cash rides are paid directly to the driver. Lotty Go does not take a commission from cash fares."}</Text>
+          <Text style={s.paymentNote}>{payment === "card" ? "Enter your card details and authorise a temporary hold for the estimated fare plus a 25% buffer before Lotty Go searches for a driver. The final fare is captured after the trip, and any unused amount is released. Your card is saved for future rides only if Paystack confirms it is reusable." : "Cash rides are paid directly to the driver. Lotty Go does not take a commission from cash fares."}</Text>
           <Pressable onPress={confirmRide} disabled={busy || !!requestedRide || selectedOption.available === false}
             style={({ pressed }) => [s.ctaShell, (busy || selectedOption.available === false) && { opacity: 0.55 }, pressed && { transform: [{ scale: 0.985 }] }]}>
             <LinearGradient colors={["#F9E27D", "#D4AF37", "#A77C20"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.cta}>
