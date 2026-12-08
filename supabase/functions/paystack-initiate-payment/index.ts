@@ -29,7 +29,7 @@ Deno.serve(async (req: Request) => {
     if (!ride || ride.rider_id !== authData.user.id) return reply({ error: "Ride not found for this rider." }, 404);
     if (ride.payment_method !== "card") return reply({ error: "This ride is not set to card payment." }, 400);
     if (ride.status !== "requested") return reply({ error: "This ride is no longer awaiting card authorisation." }, 409);
-    if (ride.payment_status === "reserved" || ride.payment_status === "paid") return reply({ already_authorised: true, message: "The card reservation is already confirmed." });
+    if (ride.payment_status === "paid") return reply({ already_paid: true, message: "This ride has already been paid." });
     if (!authData.user.email) return reply({ error: "Your account needs an email address for secure card authorisation." }, 400);
         const { data: existingPayment, error: existingPaymentError } = await admin.from("payments")
       .select("gateway_reference,preauthorization_status,preauthorization_url")
