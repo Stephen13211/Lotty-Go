@@ -18,7 +18,16 @@ Deno.serve(async(req:Request)=>{
  if(!reference)return reply({received:true,ignored:"missing_reference"});
  const admin=createClient(url,service,{auth:{persistSession:false}});
  try{
-  const {data:payment,error:pe}=await admin.from("payments").select("id,ride_id,rider_id,total_fare,preauthorization_amount,preauthorization_status,collection_status,payment_method,gateway_reference,refund_reference").eq("gateway","paystack").eq("gateway_reference",reference).maybeSingle();
+  if(eventName.startsWith("transfer.")){
+   const {data:payout,error:payoutError}=await admin.from("payments").select("id,driver_payout_status").eq("payout_provider_reference",reference).maybeSingle();
+   if(payoutError)throw payoutError;
+   if(!payout)return reply({received:true,ignored:"unknown_transfer_reference"});
+   const transferStatus=eventName==="transfer.success"?"paid":(eventName==="transfer.failed"||eventName==="transfer.reversed")?"failed":null;
+   if(!transferStatus)return reply({received:true,ignored:eventName});
+   await admin.from("payments").update({driver_payout_status:transferStatus}).eq("id",payout.id);
+   return reply({received:true,processed:"driver_transfer_"+transferStatus});
+  }
+  const {data:payment,error:pe}=await admin.from("payments").select("id,ride_id,rider_id,driver_id,total_fare,preauthorization_amount,preauthorization_status,collection_status,payment_method,gateway_reference,refund_reference,payout_provider_reference,driver_payout_status").eq("gateway","paystack").eq("gateway_reference",reference).maybeSingle();
   if(pe)throw pe;
   if(payment && eventName.startsWith("refund.")){
    const rawStatus=String(event.data?.status??eventName.slice(7)).toLowerCase();
@@ -103,7 +112,38 @@ Deno.serve(async(req:Request)=>{
     }
     await admin.from("payments").update({preauthorization_status:"captured",collection_status:"paid",captured_amount:amount/100,paid_at:new Date().toISOString(),driver_payout_status:"pending",lotty_settlement_status:"pending"}).eq("id",payment.id);
     await admin.from("rides").update({payment_status:"paid"}).eq("id",payment.ride_id);
-    return reply({received:true,processed:"capture_confirmed"});
+
+    if(payment.driver_id){
+     const {data:driverProfile,error:driverError}=await admin.from("driver_profiles")
+      .select("payout_status,payout_transfer_recipient_code").eq("user_id",payment.driver_id).maybeSingle();
+     if(driverError)throw driverError;
+     if(driverProfile?.payout_status==="verified"&&driverProfile.payout_transfer_recipient_code){
+      const payoutReference=payment.payout_provider_reference||("lgdrv_"+payment.id.replaceAll("-",""));
+      const {data:claim,error:claimError}=await admin.from("payments").update({
+       payout_provider_reference:payoutReference,driver_payout_status:"processing"
+      }).eq("id",payment.id).eq("driver_payout_status","pending").is("payout_provider_reference",null).select("id").maybeSingle();
+      if(claimError)throw claimError;
+      if(claim){
+       const transfer=await fetch("https://api.paystack.co/transfer",{
+        method:"POST",headers:{Authorization:`Bearer ${secret}`,"Content-Type":"application/json"},
+        body:JSON.stringify({
+         source:"balance",amount:String(Math.round(Number(payment.total_fare)*0.82*100)),
+         currency:"ZAR",reference:payoutReference,recipient:driverProfile.payout_transfer_recipient_code,
+         reason:"Lotty Go driver earnings - 82% share"
+        })
+       });
+       const transferPayload=await transfer.json().catch(()=>({}));
+       if(!transfer.ok||transferPayload.status!==true){
+        await admin.from("payments").update({driver_payout_status:"failed"}).eq("id",payment.id).eq("payout_provider_reference",payoutReference);
+        return reply({received:true,processed:"capture_confirmed",driver_payout:"failed",message:transferPayload.message??"Paystack transfer could not be initiated."});
+       }
+       if(transferPayload.data?.status==="success"){
+        await admin.from("payments").update({driver_payout_status:"paid"}).eq("id",payment.id).eq("payout_provider_reference",payoutReference);
+       }
+      }
+     }
+    }
+    return reply({received:true,processed:"capture_confirmed",driver_payout:"processing_or_waiting"});
    }
    if(eventName==="preauthorization.release.success"){
     await admin.from("payments").update({preauthorization_status:"released"}).eq("id",payment.id);
