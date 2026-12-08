@@ -31,7 +31,7 @@ export default function RootLayout() {
               <Stack screenOptions={{ headerShown: true, headerTintColor: colors.brandPrimary, headerTitleStyle: { color: colors.onSurface, fontWeight: "800" }, headerStyle: { backgroundColor: colors.surface }, headerBackTitle: "Back", headerShadowVisible: false }}>
                 <Stack.Screen name="(rider)" options={{ headerShown: false }} />
                 <Stack.Screen name="(driver)" options={{ headerShown: false }} />
-                <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+                <Stack.Screen name="(auth)" options={{ headerShown: false }} />\n                <Stack.Screen name="add-card" options={{ title: "Add card" }} />
               </Stack>
               <StyledAlertHost />
             </>
