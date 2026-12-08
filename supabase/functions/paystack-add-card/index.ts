@@ -48,14 +48,14 @@ Deno.serve(async (req: Request) => {
     const response = await fetch("https://api.paystack.co/preauthorization/initialize", {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+      // Keep initialization to Paystack's four core documented fields.
+      // Paystack defaults preauthorizations to release on expiry; webhook handles
+      // the immediate release after card verification.
       body: JSON.stringify({
         email: authData.user.email,
         amount: "100",
         currency: "ZAR",
         reference,
-        expire_action: "release",
-        expire_after_days: 1,
-        callback_url: "https://oqcmwtfjgphumnhnjrpz.supabase.co/functions/v1/paystack-callback",
       }),
     });
     const payload = await response.json().catch(() => ({}));
