@@ -20,6 +20,7 @@ export type CardPaymentStart =
     }
   | {
       already_authorised: true;
+      reference: string;
       message: string;
     }
   | {
