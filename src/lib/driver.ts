@@ -18,6 +18,10 @@ export type DriverProfile = {
   payout_status: "not_connected" | "pending" | "verified" | "rejected";
   payout_provider?: string | null;
   payout_recipient_id?: string | null;
+  payout_transfer_recipient_code?: string | null;
+  payout_account_name?: string | null;
+  payout_bank_name?: string | null;
+  payout_account_last4?: string | null;
   review_notes: string | null;
   profile_photo_url?: string | null;
 };
