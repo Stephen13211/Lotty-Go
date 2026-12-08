@@ -19,6 +19,12 @@ Deno.serve(async(req:Request)=>{
   if(re)throw re;if(!ride||![ride.rider_id,ride.driver_id].includes(ad.user.id))return reply({error:"Ride not found."},404);
   if(ride.payment_method!=="card"||ride.status!=="completed")return reply({error:"Only completed card rides can be captured."},409);
   if(ride.payment_status==="paid")return reply({already_paid:true});
+  const {data:driverProfile,error:driverProfileError}=await admin.from("driver_profiles")
+   .select("payout_status,payout_recipient_id,payout_transfer_recipient_code")
+   .eq("user_id",ride.driver_id).maybeSingle();
+  if(driverProfileError)throw driverProfileError;
+  if(!driverProfile||driverProfile.payout_status!=="verified"||!driverProfile.payout_recipient_id||!driverProfile.payout_transfer_recipient_code)
+   return reply({error:"The assigned driver's Paystack payout account is not verified. The card payment will not be captured until payout details are confirmed."},409);
   const {data:payment,error:pe}=await admin.from("payments").select("id,gateway_reference,preauthorization_status,preauthorization_amount,total_fare").eq("ride_id",ride.id).maybeSingle();
   if(pe)throw pe;if(!payment||payment.preauthorization_status!=="reserved"||!payment.gateway_reference)return reply({error:"There is no confirmed card reservation to capture."},409);
   const finalFare=Number(ride.fare),reserved=Number(payment.preauthorization_amount);
