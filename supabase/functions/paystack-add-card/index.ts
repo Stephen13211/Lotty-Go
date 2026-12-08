@@ -56,11 +56,6 @@ Deno.serve(async (req: Request) => {
         expire_action: "release",
         expire_after_days: 1,
         callback_url: "https://oqcmwtfjgphumnhnjrpz.supabase.co/functions/v1/paystack-callback",
-        metadata: {
-          purpose: "ADD_CARD",
-          rider_id: authData.user.id,
-          platform: "Lotty Go",
-        },
       }),
     });
     const payload = await response.json().catch(() => ({}));
