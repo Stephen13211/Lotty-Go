@@ -21,6 +21,7 @@ export default function BankPayoutSetup() {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string>("not_connected");
   const [recipientId, setRecipientId] = useState<string | null>(null);
+  const [bankSummary, setBankSummary] = useState("");
   const [approved, setApproved] = useState(false);
 
   useEffect(() => {
@@ -38,9 +39,10 @@ export default function BankPayoutSetup() {
           setStatus(profile?.payout_status ?? "not_connected");
           setRecipientId(profile?.payout_transfer_recipient_code ?? null);
           setAccountName(profile?.payout_account_name ?? profile?.legal_name ?? "");
+          if(profile?.payout_transfer_recipient_code) setBankSummary([profile.payout_bank_name, profile.payout_account_name, profile.payout_account_last4 ? `ending ${profile.payout_account_last4}` : ""].filter(Boolean).join(" · "));
           if(profile?.payout_transfer_recipient_code && profile?.payout_recipient_id){
             supabase.functions.invoke("paystack-driver-payout",{body:{action:"refresh_status"}})
-              .then(({data,error})=>{ if(error) console.warn("Could not refresh payout verification:",error.message); else if(data?.payout_status) setStatus(data.payout_status); });
+              .then(({data,error})=>{ if(error) console.warn("Could not refresh payout verification:",error.message); else if(data?.payout_status) { setStatus(data.payout_status); setBankSummary([data.bank_name, data.account_name, data.account_last4 ? `ending ${data.account_last4}` : ""].filter(Boolean).join(" · ")); } });
           }
         }
       } catch (e: any) {
@@ -70,6 +72,7 @@ export default function BankPayoutSetup() {
           if (error) throw error;
           setStatus(data?.payout_status ?? "pending");
           if (data?.payout_transfer_recipient_code) setRecipientId(data.payout_transfer_recipient_code);
+          if (data?.payout_transfer_recipient_code) setBankSummary([data.bank_name, data.account_name, data.account_last4 ? `ending ${data.account_last4}` : ""].filter(Boolean).join(" · "));
           Alert.alert("Request submitted", data?.message ?? "Paystack returned a payout setup response.");
         } catch (e: any) {
           Alert.alert("Payout setup failed", e?.message ?? "Please try again.");
@@ -86,6 +89,7 @@ export default function BankPayoutSetup() {
       <View style={{ flex: 1 }}>
         <Text style={s.statusTitle}>Payout status: {status.replace("_", " ")}</Text>
         <Text style={s.muted}>Card earnings: 82% driver · 18% Lotty Go. Cash rides remain 100% yours.</Text>
+        {bankSummary ? <Text style={s.muted}>{bankSummary}</Text> : null}
       </View>
     </View>
     {!approved ? <View style={s.warning}><Text style={s.warningText}>Your driver application must be approved before you can link a payout account.</Text></View> : null}
