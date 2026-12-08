@@ -1,13 +1,13 @@
 import Icon from "@react-native-vector-icons/material-design-icons";
 import { useCallback, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View, ActivityIndicator } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/src/lib/supabase";
 import { colors, radius, spacing } from "@/src/theme";
 type SavedCard={id:string;last4:string;exp_month:string|null;exp_year:string|null;brand:string|null;card_type:string|null;bank:string|null;reusable:boolean;is_default:boolean};
 export default function SavedCards(){
- const insets=useSafeAreaInsets();
+ const insets=useSafeAreaInsets();\n const router=useRouter();
  const [cards,setCards]=useState<SavedCard[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const load=useCallback(async()=>{setLoading(true);try{const {data,error}=await supabase.functions.invoke("paystack-saved-cards",{body:{action:"list"}});if(error)throw error;setCards(data?.cards??[]);}catch(e:any){Alert.alert("Payment methods",e?.message??"Could not load saved cards.");}finally{setLoading(false);}},[]);
  useFocusEffect(useCallback(()=>{load();},[load]));
@@ -15,10 +15,10 @@ export default function SavedCards(){
  const action=async(card:SavedCard,kind:"delete"|"default")=>{Alert.alert(kind==="delete"?"Remove card":"Default card",kind==="delete"?"Remove this saved card?":"Make this your default card?",[{text:"Cancel",style:"cancel"},{text:kind==="delete"?"Remove":"Set default",onPress:async()=>{setBusy(true);try{const {data,error}=await supabase.functions.invoke("paystack-saved-cards",{body:{action:kind,card_id:card.id}});if(error)throw error;if(data?.error)throw new Error(data.error);await load();}catch(e:any){Alert.alert("Could not update card",e?.message??"Please try again.");}finally{setBusy(false);}}}]);};
  return <ScrollView style={{flex:1,backgroundColor:colors.surface}} contentContainerStyle={{padding:spacing.xl,paddingTop:insets.top+spacing.lg,gap:spacing.lg}}>
   <Text style={s.title}>Payment methods</Text>
-  <Text style={s.body}>Your card is saved securely after your first successful card ride payment, if Paystack confirms it can be reused. Lotty Go stores only the reusable authorization and masked card details — never your full card number or CVV.</Text>
-  <View style={s.notice}><Icon name="shield-check-outline" size={20} color={colors.brandPrimary}/><Text style={s.note}>There is no separate card-verification fee or hold. Choose Card when booking your first ride. After Paystack successfully processes the ride fare, your card will be saved for future rides if it is reusable.</Text></View>
-  <Text style={s.heading}>SAVED CARDS</Text>
-  {loading?<ActivityIndicator color={colors.brandPrimary}/>:cards.length===0?<View style={s.empty}><Icon name="credit-card-outline" size={32} color={colors.muted}/><Text style={s.emptyTitle}>No saved cards yet</Text><Text style={s.note}>Your card will appear here after your first successful card ride, if it is reusable.</Text></View>:cards.map(card=><View key={card.id} style={s.card}>
+  <Text style={s.body}>Add a card here to use it for future rides. Cards are saved only when Paystack confirms they can be reused. Lotty Go stores only the reusable authorization and masked card details — never your full card number or CVV.</Text>
+  <View style={s.notice}><Icon name="shield-check-outline" size={20} color={colors.brandPrimary}/><Text style={s.note}>Your bank may temporarily reserve a small amount to verify your card. This is not a purchase. The reservation is released after verification; your bank may take a little time to show the release.</Text></View>
+  <Pressable onPress={()=>router.push("/add-card")} style={s.add}><Icon name="plus" size={19} color={colors.onBrandPrimary}/><Text style={s.addText}>Add card</Text></Pressable>\n  <Text style={s.heading}>SAVED CARDS</Text>
+  {loading?<ActivityIndicator color={colors.brandPrimary}/>:cards.length===0?<View style={s.empty}><Icon name="credit-card-outline" size={32} color={colors.muted}/><Text style={s.emptyTitle}>No saved cards yet</Text><Text style={s.note}>Your saved cards will appear here.</Text></View>:cards.map(card=><View key={card.id} style={s.card}>
    <View style={s.cardTop}><Icon name="credit-card" size={27} color={colors.brandPrimary}/><View style={{flex:1}}><Text style={s.cardName}>{(card.brand??card.card_type??"Bank card").toUpperCase()} •••• {card.last4}</Text><Text style={s.note}>Expires {card.exp_month??"--"}/{card.exp_year??"----"}{card.bank?" · "+card.bank:""}</Text></View>{card.is_default?<Text style={s.default}>DEFAULT</Text>:null}</View>
    <View style={s.actions}>{!card.is_default?<Pressable onPress={()=>action(card,"default")} style={s.action}><Text style={s.actionText}>Make default</Text></Pressable>:null}<Pressable onPress={()=>action(card,"delete")} style={s.action}><Text style={[s.actionText,{color:colors.error}]}>Remove</Text></Pressable></View>
   </View>)}
