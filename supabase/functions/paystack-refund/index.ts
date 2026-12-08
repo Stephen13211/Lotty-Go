@@ -20,9 +20,9 @@ Deno.serve(async(req:Request)=>{
   if(rideError)throw rideError;if(!ride)return reply({error:"Ride not found."},404);
   if(ride.payment_method!=="card")return reply({error:"Only card payments can be refunded through Paystack."},409);
   if(!isAdmin&&(ride.rider_id!==authData.user.id||ride.status!=="cancelled"))return reply({error:"Only an administrator or the rider of a cancelled ride can request this refund."},403);
-  const {data:payment,error:paymentError}=await admin.from("payments").select("id,gateway,gateway_reference,total_fare,collection_status,refund_status,refund_amount").eq("ride_id",ride.id).maybeSingle();
+  const {data:payment,error:paymentError}=await admin.from("payments").select("id,gateway,gateway_reference,gateway_transaction_id,total_fare,collection_status,refund_status,refund_amount").eq("ride_id",ride.id).maybeSingle();
   if(paymentError)throw paymentError;
-  if(!payment||payment.gateway!=="paystack"||!payment.gateway_reference||payment.collection_status!=="paid")return reply({error:"No successfully collected Paystack payment exists for this ride."},409);
+  if(!payment||payment.gateway!=="paystack"||(!payment.gateway_transaction_id&&!payment.gateway_reference)||payment.collection_status!=="paid")return reply({error:"No successfully collected Paystack payment exists for this ride."},409);
   if(["pending","processing","needs_attention","processed"].includes(payment.refund_status))return reply({error:"A refund has already been submitted or completed. Check its status before trying again.",refund_status:payment.refund_status},409);
   const amount=isAdmin?Number(input.amount??ride.refund_amount??payment.total_fare):Number(ride.refund_amount);
   if(!Number.isFinite(amount)||amount<=0||amount>Number(payment.total_fare)+0.001)return reply({error:"Refund amount must be greater than zero and no more than the original fare."},400);
@@ -30,14 +30,14 @@ Deno.serve(async(req:Request)=>{
   const cents=Math.round(amount*100);
   const {data:claimed,error:claimError}=await admin.from("payments").update({refund_amount:amount,refund_status:"pending",refund_reason:String(input.reason??"Lotty Go ride refund").slice(0,300),refund_initiated_at:new Date().toISOString()}).eq("id",payment.id).in("refund_status",["not_applicable","failed"]).select("id").maybeSingle();
   if(claimError)throw claimError;if(!claimed)return reply({error:"A refund request is already being handled. Refresh the refund status."},409);
-  const verifyResponse=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(payment.gateway_reference),{headers:{Authorization:"Bearer "+secret}});
+  const verifyResponse=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(payment.gateway_transaction_id??payment.gateway_reference),{headers:{Authorization:"Bearer "+secret}});
   const verifyPayload=await verifyResponse.json().catch(()=>({}));
   if(!verifyResponse.ok||verifyPayload.status!==true||verifyPayload.data?.status!=="success"||verifyPayload.data?.currency!=="ZAR"){
    await admin.from("payments").update({refund_status:"failed"}).eq("id",payment.id);
    return reply({error:"Paystack could not verify the original successful ZAR transaction. No refund was submitted."},409);
   }
   if(Number(verifyPayload.data.amount)<cents){await admin.from("payments").update({refund_status:"failed"}).eq("id",payment.id);return reply({error:"Refund exceeds the verified transaction amount."},400);}
-  const response=await fetch("https://api.paystack.co/refund",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({transaction:payment.gateway_reference,amount:cents,customer_note:String(input.reason??"Lotty Go ride refund").slice(0,300),merchant_note:"Lotty Go ride "+ride.id})});
+  const response=await fetch("https://api.paystack.co/refund",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({transaction:payment.gateway_transaction_id??payment.gateway_reference,amount:cents,currency:"ZAR",customer_note:String(input.reason??"Lotty Go ride refund").slice(0,300),merchant_note:"Lotty Go ride "+ride.id})});
   const payload=await response.json().catch(()=>({}));
   if(!response.ok||payload.status!==true){await admin.from("payments").update({refund_status:"failed"}).eq("id",payment.id);return reply({error:payload.message??"Paystack did not accept the refund request."},400);}
   const providerStatus=String(payload.data?.status??"pending").toLowerCase();
