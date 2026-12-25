@@ -76,6 +76,27 @@ Deno.serve(async(req:Request)=>{
       }
       return reply({received:true,processed:"cancelled_ride_reservation_release_requested"});
     }
+    // Save a reusable card from the rider's first successful ride authorisation.
+    // This avoids a separate paid card-verification checkout.
+    const authorization=data.authorization??{};
+    if(authorization.reusable===true&&typeof authorization.authorization_code==="string"&&typeof authorization.signature==="string"){
+      const {count:defaultCount,error:defaultCountError}=await admin.from("rider_saved_cards")
+        .select("id",{count:"exact",head:true}).eq("rider_id",payment.rider_id).eq("is_default",true);
+      if(defaultCountError)throw defaultCountError;
+      const {data:existingCard,error:existingCardError}=await admin.from("rider_saved_cards")
+        .select("id,is_default").eq("rider_id",payment.rider_id).eq("card_signature",authorization.signature).maybeSingle();
+      if(existingCardError)throw existingCardError;
+      const {error:saveCardError}=await admin.from("rider_saved_cards").upsert({
+        rider_id:payment.rider_id,authorization_code:authorization.authorization_code,
+        card_signature:authorization.signature,last4:String(authorization.last4??"").slice(-4),
+        exp_month:authorization.exp_month?String(authorization.exp_month):null,
+        exp_year:authorization.exp_year?String(authorization.exp_year):null,
+        brand:authorization.brand??null,card_type:authorization.card_type??null,bank:authorization.bank??null,
+        reusable:true,is_default:existingCard?.is_default===true||(defaultCount??0)===0,
+        updated_at:new Date().toISOString()
+      },{onConflict:"rider_id,card_signature"});
+      if(saveCardError)throw saveCardError;
+    }
     const {data:updatedRide,error:rideUpdateError}=await admin.from("rides").update({payment_status:"reserved"}).eq("id",payment.ride_id).eq("status","accepted").select("id").maybeSingle();
     if(rideUpdateError)throw rideUpdateError;
     if(!updatedRide){
