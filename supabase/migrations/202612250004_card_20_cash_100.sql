@@ -19,7 +19,15 @@ begin
   end if;
   return new;
 end;
-$$;
+$;
+
+-- Recalculate the split on both new payment rows and fare/method updates
+-- (for example, when a card reservation is captured at its final fare).
+drop trigger if exists lotty_payment_split_before_insert on public.payments;
+drop trigger if exists lotty_payment_split_before_write on public.payments;
+create trigger lotty_payment_split_before_write
+before insert or update of total_fare, payment_method on public.payments
+for each row execute function public.set_lotty_payment_split();
 
 -- Cash collection confirms the driver received the full cash fare.
 -- It creates no commission debt or settlement ledger entry.
