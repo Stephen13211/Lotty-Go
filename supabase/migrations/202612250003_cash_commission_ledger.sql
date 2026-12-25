@@ -141,6 +141,7 @@ set search_path = public, pg_temp
 as $$
 declare
   v_payment public.payments%rowtype;
+  v_ledger public.driver_commission_ledger%rowtype;
 begin
   if auth.uid() is null or (auth.jwt()->'app_metadata'->>'role') <> 'admin' then
     raise exception 'Administrator access required';
@@ -157,23 +158,32 @@ begin
     raise exception 'Cash commission not found or cash collection not confirmed';
   end if;
 
+  select * into v_ledger
+  from public.driver_commission_ledger
+  where payment_id = p_payment_id
+  for update;
+
+  if not found then
+    raise exception 'Cash commission ledger entry not found';
+  end if;
+
+  if v_ledger.status = 'settled' and v_payment.lotty_settlement_status = 'paid' then
+    return;
+  end if;
+
+  if v_ledger.status <> 'outstanding' then
+    raise exception 'Cash commission is not outstanding';
+  end if;
+
   update public.driver_commission_ledger
   set status = 'settled',
-      settled_at = coalesce(settled_at, clock_timestamp()),
+      settled_at = clock_timestamp(),
       updated_at = clock_timestamp()
-  where payment_id = p_payment_id
-    and status = 'outstanding';
+  where id = v_ledger.id;
 
   update public.payments
   set lotty_settlement_status = 'paid'
-  where id = p_payment_id
-    and lotty_settlement_status = 'pending';
-
-  if not found then
-    if v_payment.lotty_settlement_status <> 'paid' then
-      raise exception 'Cash commission ledger entry not found or already processed';
-    end if;
-  end if;
+  where id = p_payment_id;
 end;
 $$;
 
