@@ -19,7 +19,7 @@ Deno.serve(async(req:Request)=>{
   if(payment.preauthorization_status!=="reserved")return reply({message:"No active card reservation needs cancellation.",status:payment.preauthorization_status});
   const fee=Number(ride.cancellation_fee_amount??0);
   const capture=ride.cancelled_by===ride.rider_id&&fee>0;
-  await admin.from("payments").update({preauthorization_status:capture?"capturing":"releasing",...(capture?{total_fare:fee,driver_share:Math.round(fee*82)/100,lotty_share:Math.round((fee-Math.round(fee*82)/100)*100)/100}:{})}).eq("id",payment.id).eq("preauthorization_status","reserved");
+  await admin.from("payments").update({preauthorization_status:capture?"capturing":"releasing",...(capture?{total_fare:fee,driver_share:Math.round(fee*80)/100,lotty_share:Math.round((fee-Math.round(fee*80)/100)*100)/100}:{})}).eq("id",payment.id).eq("preauthorization_status","reserved");
   const endpoint=capture?"/preauthorization/capture":"/preauthorization/release";
   const payload=capture?{reference:payment.gateway_reference,currency:"ZAR",amount:String(Math.round(fee*100))}:{reference:payment.gateway_reference};
   const response=await fetch("https://api.paystack.co"+endpoint,{method:"POST",headers:{Authorization:`Bearer ${secret}`,"Content-Type":"application/json"},body:JSON.stringify(payload)});

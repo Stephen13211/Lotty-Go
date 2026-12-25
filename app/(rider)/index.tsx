@@ -124,6 +124,7 @@ export default function RiderHome() {
   const [stops, setStops] = useState<Stop[]>([]);
   const [selectedRide, setSelectedRide] = useState<RideType>("lotty_x");
   const [payment, setPayment] = useState<PaymentMethod>("cash");
+  const [offerFareText, setOfferFareText] = useState("");
   const [courierNotes, setCourierNotes] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -247,6 +248,12 @@ export default function RiderHome() {
   const selectedOption = RIDE_OPTIONS.find(option => option.type === selectedRide) ?? RIDE_OPTIONS[0];
   const riderGender = session?.user?.user_metadata?.gender;
   const canUseLottyWomen = riderGender === "female";
+  const recommendedFare = estimateFare(km, selectedOption.multiplier, minutes);
+  const minimumOffer = Math.max(1, Math.round(recommendedFare * 0.85 * 100) / 100);
+  const maximumOffer = Math.round(recommendedFare * 1.25 * 100) / 100;
+  const riderOffer = Number(offerFareText);
+
+  useEffect(() => { setOfferFareText(String(recommendedFare)); }, [recommendedFare]);
 
   const confirmRide = async () => {
     if (!pickup || !destination || stops.some(stop => !stop.coords)) {
@@ -265,6 +272,10 @@ export default function RiderHome() {
       Alert.alert("Coming soon", "Lotty Women is not available yet.");
       return;
     }
+    if (!Number.isFinite(riderOffer) || riderOffer < minimumOffer || riderOffer > maximumOffer) {
+      Alert.alert("Adjust your offer", `Choose an amount between R${minimumOffer} and R${maximumOffer}.`);
+      return;
+    }
     setBusy(true);
     try {
       const created = await createRide({
@@ -279,7 +290,9 @@ export default function RiderHome() {
         ride_type: selectedRide,
         payment_method: payment,
         service_notes: selectedRide === "courier_motorcycle" ? courierNotes.trim() : null,
-        fare: estimateFare(km, selectedOption.multiplier, minutes),
+        fare: Number(riderOffer.toFixed(2)),
+        recommended_fare: Number(recommendedFare.toFixed(2)),
+        fare_offer_type: Number(riderOffer.toFixed(2)) === Number(recommendedFare.toFixed(2)) ? "recommended" : "rider_offer",
         distance_km: Number(km.toFixed(2)),
       });
 
@@ -394,6 +407,18 @@ export default function RiderHome() {
           })}
 
           {selectedRide === "courier_motorcycle" ? <View style={{ gap: spacing.xs }}><Text style={s.section}>DELIVERY INSTRUCTIONS</Text><TextInput value={courierNotes} onChangeText={setCourierNotes} placeholder="Describe the parcel and any pickup or drop-off instructions" placeholderTextColor={colors.muted} multiline style={s.courierInput} /></View> : null}
+          <View style={s.offerCard}>
+            <Text style={s.section}>YOUR FARE OFFER</Text>
+            <Text style={s.offerRecommended}>Lotty Go recommends R{recommendedFare.toFixed(2)}</Text>
+            <Text style={s.subText}>Choose your own amount. Nearby drivers will see your offer before accepting.</Text>
+            <View style={s.offerControls}>
+              <Pressable onPress={() => setOfferFareText(String(Math.max(minimumOffer, (Number(offerFareText) || recommendedFare) - 5)))} style={s.offerAdjust}><Icon name="minus" size={22} color={colors.goldLight} /></Pressable>
+              <View style={s.offerInputWrap}><Text style={s.offerCurrency}>R</Text><TextInput value={offerFareText} onChangeText={setOfferFareText} keyboardType="decimal-pad" selectTextOnFocus style={s.offerInput} accessibilityLabel="Your fare offer in rand" /></View>
+              <Pressable onPress={() => setOfferFareText(String(Math.min(maximumOffer, (Number(offerFareText) || recommendedFare) + 5)))} style={s.offerAdjust}><Icon name="plus" size={22} color={colors.goldLight} /></Pressable>
+            </View>
+            <Text style={s.offerRange}>Allowed offer: R{minimumOffer} – R{maximumOffer}</Text>
+            <Text style={s.offerLock}>The driver's accepted amount is locked for the trip. Traffic or route-time changes won't increase the fare.</Text>
+          </View>
           <Text style={s.section}>CHOOSE PAYMENT METHOD</Text>
           <View style={s.paymentRow}>
             <Pressable onPress={() => setPayment("cash")} style={[s.paymentOption, payment === "cash" && s.paymentActive]}>
@@ -405,11 +430,11 @@ export default function RiderHome() {
               {payment === "card" ? <Icon name="check-circle" size={18} color={colors.brandPrimary} /> : null}
             </Pressable>
           </View>
-          <Text style={s.paymentNote}>{payment === "card" ? "Card payment is collected securely after the trip, once the final fare and any waiting fee are known. Only drivers with verified Paystack bank accounts can accept card rides." : "Cash rides are paid directly to the driver. Lotty Go does not take a commission from cash fares."}</Text>
+          <Text style={s.paymentNote}>{payment === "card" ? "Card payment is collected securely after the trip at the agreed fare, plus any separately disclosed waiting fee. Only drivers with verified Paystack bank accounts can accept card rides." : "Cash is paid directly to the driver. Lotty Go’s 18% commission is settled separately with the driver."}</Text>
           <Pressable onPress={confirmRide} disabled={busy || !!requestedRide || selectedOption.available === false}
             style={({ pressed }) => [s.ctaShell, (busy || selectedOption.available === false) && { opacity: 0.55 }, pressed && { transform: [{ scale: 0.985 }] }]}>
             <LinearGradient colors={["#F9E27D", "#D4AF37", "#A77C20"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.cta}>
-              {busy ? <ActivityIndicator color={colors.onBrandPrimary} /> : <><Text style={s.ctaText}>Confirm ride</Text><Text style={s.ctaFare}>{routePoints.length > 1 ? "R" + estimateFare(km, selectedOption.multiplier, minutes) : "Continue"}</Text></>}
+              {busy ? <ActivityIndicator color={colors.onBrandPrimary} /> : <><Text style={s.ctaText}>Confirm ride</Text><Text style={s.ctaFare}>{routePoints.length > 1 ? "R" + (Number.isFinite(riderOffer) ? riderOffer.toFixed(2) : recommendedFare.toFixed(2)) : "Continue"}</Text></>}
             </LinearGradient>
           </Pressable>
           <Text style={s.hint}>Choose a pickup and destination from the suggestions. Add up to two stops between pickup and destination.</Text>
@@ -450,7 +475,7 @@ const s = StyleSheet.create({
   rideName: { color: colors.onSurface, fontSize: 14, fontWeight: "800" },
   fare: { color: colors.onSurface, fontSize: 16, fontWeight: "800" },
   comingSoon: { color: colors.muted, fontSize: 10, fontWeight: "800" },
-  courierInput: { minHeight: 72, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.surfaceSecondary, color: colors.onSurface, padding: spacing.md, textAlignVertical: "top" },
+  offerCard: { marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: "#705B25", backgroundColor: "#17150F", gap: spacing.xs },\n  offerRecommended: { color: colors.goldLight, fontSize: 18, fontWeight: "900" },\n  offerControls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.md, marginVertical: spacing.xs },\n  offerAdjust: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#705B25", backgroundColor: "#211C10" },\n  offerInputWrap: { minWidth: 130, flexDirection: "row", alignItems: "center", justifyContent: "center", borderBottomWidth: 2, borderColor: colors.brandPrimary, paddingHorizontal: spacing.md },\n  offerCurrency: { color: colors.goldLight, fontSize: 24, fontWeight: "900" },\n  offerInput: { minWidth: 86, color: colors.onSurface, fontSize: 30, fontWeight: "900", textAlign: "center", paddingVertical: spacing.xs },\n  offerRange: { color: colors.muted, fontSize: 11, textAlign: "center" },\n  offerLock: { color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: spacing.xs },\n  courierInput: { minHeight: 72, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.surfaceSecondary, color: colors.onSurface, padding: spacing.md, textAlignVertical: "top" },
   paymentRow: { flexDirection: "row", gap: spacing.sm },
   paymentOption: { flex: 1, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.border, paddingHorizontal: spacing.sm },
   paymentActive: { borderColor: colors.brandPrimary, backgroundColor: colors.brandTertiary },
