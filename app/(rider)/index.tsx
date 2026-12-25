@@ -249,8 +249,8 @@ export default function RiderHome() {
   const riderGender = session?.user?.user_metadata?.gender;
   const canUseLottyWomen = riderGender === "female";
   const recommendedFare = estimateFare(km, selectedOption.multiplier, minutes);
-  const minimumOffer = Math.max(1, Math.ceil(recommendedFare * 0.85));
-  const maximumOffer = Math.ceil(recommendedFare * 1.25);
+  const minimumOffer = Math.max(1, Math.round(recommendedFare * 0.85 * 100) / 100);
+  const maximumOffer = Math.round(recommendedFare * 1.25 * 100) / 100;
   const riderOffer = Number(offerFareText);
 
   useEffect(() => { setOfferFareText(String(recommendedFare)); }, [recommendedFare]);
