@@ -429,7 +429,7 @@ export default function RiderHome() {
               {payment === "card" ? <Icon name="check-circle" size={18} color={colors.brandPrimary} /> : null}
             </Pressable>
           </View>
-          <Text style={s.paymentNote}>{payment === "card" ? "Card payment is collected securely after the trip at the agreed fare, plus any separately disclosed waiting fee. Only drivers with verified Paystack bank accounts can accept card rides." : "Cash is paid directly to the driver. Drivers keep the full cash fare."}</Text>
+          <Text style={s.paymentNote}>{payment === "card" ? "For your first card ride, Paystack securely authorises the trip. If your card supports reuse, it is saved automatically for next time. Only the agreed fare and any separately disclosed waiting fee are captured; any unused reserved amount is released." : "Cash is paid directly to the driver. Drivers keep the full cash fare."}</Text>
           <Pressable onPress={confirmRide} disabled={busy || !!requestedRide || selectedOption.available === false}
             style={({ pressed }) => [s.ctaShell, (busy || selectedOption.available === false) && { opacity: 0.55 }, pressed && { transform: [{ scale: 0.985 }] }]}>
             <LinearGradient colors={["#F9E27D", "#D4AF37", "#A77C20"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.cta}>
