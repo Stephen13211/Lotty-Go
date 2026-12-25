@@ -8,7 +8,7 @@ export type Ride = {
  pickup_address:string;pickup_lat:number;pickup_lng:number;
  dropoff_address:string;dropoff_lat:number;dropoff_lng:number;
  stops?:{address:string;latitude:number;longitude:number}[];
- ride_type:RideType;payment_method:PaymentMethod;fare:number;distance_km:number;
+ ride_type:RideType;payment_method:PaymentMethod;fare:number;recommended_fare?:number;fare_offer_type?:"recommended"|"rider_offer";distance_km:number;
  status:RideStatus;created_at:string;payment_status?:string;cash_collected_at?:string|null;service_notes?:string|null;
  driver_arrived_at?:string|null;trip_started_at?:string|null;trip_completed_at?:string|null;
  waiting_fee_amount?:number;waiting_fee_minutes?:number;driver_latitude?:number|null;driver_longitude?:number|null;
