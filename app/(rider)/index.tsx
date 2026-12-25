@@ -250,7 +250,6 @@ export default function RiderHome() {
   const canUseLottyWomen = riderGender === "female";
   const recommendedFare = estimateFare(km, selectedOption.multiplier, minutes);
   const minimumOffer = Math.max(1, Math.round(recommendedFare * 0.85 * 100) / 100);
-  const maximumOffer = Math.round(recommendedFare * 1.25 * 100) / 100;
   const riderOffer = Number(offerFareText);
 
   useEffect(() => { setOfferFareText(String(recommendedFare)); }, [recommendedFare]);
@@ -272,8 +271,8 @@ export default function RiderHome() {
       Alert.alert("Coming soon", "Lotty Women is not available yet.");
       return;
     }
-    if (!Number.isFinite(riderOffer) || riderOffer < minimumOffer || riderOffer > maximumOffer) {
-      Alert.alert("Adjust your offer", `Choose an amount between R${minimumOffer} and R${maximumOffer}.`);
+    if (!Number.isFinite(riderOffer) || riderOffer < minimumOffer) {
+      Alert.alert("Adjust your offer", `Your offer must be at least R${minimumOffer}.`);
       return;
     }
     setBusy(true);
@@ -414,9 +413,9 @@ export default function RiderHome() {
             <View style={s.offerControls}>
               <Pressable onPress={() => setOfferFareText(String(Math.max(minimumOffer, (Number(offerFareText) || recommendedFare) - 5)))} style={s.offerAdjust}><Icon name="minus" size={22} color={colors.goldLight} /></Pressable>
               <View style={s.offerInputWrap}><Text style={s.offerCurrency}>R</Text><TextInput value={offerFareText} onChangeText={setOfferFareText} keyboardType="decimal-pad" selectTextOnFocus style={s.offerInput} accessibilityLabel="Your fare offer in rand" /></View>
-              <Pressable onPress={() => setOfferFareText(String(Math.min(maximumOffer, (Number(offerFareText) || recommendedFare) + 5)))} style={s.offerAdjust}><Icon name="plus" size={22} color={colors.goldLight} /></Pressable>
+              <Pressable onPress={() => setOfferFareText(String((Number(offerFareText) || recommendedFare) + 5))} style={s.offerAdjust}><Icon name="plus" size={22} color={colors.goldLight} /></Pressable>
             </View>
-            <Text style={s.offerRange}>Allowed offer: R{minimumOffer} – R{maximumOffer}</Text>
+            <Text style={s.offerRange}>Minimum offer: R{minimumOffer} · No maximum</Text>
             <Text style={s.offerLock}>The driver's accepted amount is locked for the trip. Traffic or route-time changes won't increase the fare.</Text>
           </View>
           <Text style={s.section}>CHOOSE PAYMENT METHOD</Text>
@@ -430,7 +429,7 @@ export default function RiderHome() {
               {payment === "card" ? <Icon name="check-circle" size={18} color={colors.brandPrimary} /> : null}
             </Pressable>
           </View>
-          <Text style={s.paymentNote}>{payment === "card" ? "Card payment is collected securely after the trip at the agreed fare, plus any separately disclosed waiting fee. Only drivers with verified Paystack bank accounts can accept card rides." : "Cash is paid directly to the driver. Lotty Go’s 18% commission is settled separately with the driver."}</Text>
+          <Text style={s.paymentNote}>{payment === "card" ? "Card payment is collected securely after the trip at the agreed fare, plus any separately disclosed waiting fee. Only drivers with verified Paystack bank accounts can accept card rides." : "Cash is paid directly to the driver. Drivers keep the full cash fare."}</Text>
           <Pressable onPress={confirmRide} disabled={busy || !!requestedRide || selectedOption.available === false}
             style={({ pressed }) => [s.ctaShell, (busy || selectedOption.available === false) && { opacity: 0.55 }, pressed && { transform: [{ scale: 0.985 }] }]}>
             <LinearGradient colors={["#F9E27D", "#D4AF37", "#A77C20"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.cta}>
