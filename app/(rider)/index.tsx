@@ -124,6 +124,7 @@ export default function RiderHome() {
   const [stops, setStops] = useState<Stop[]>([]);
   const [selectedRide, setSelectedRide] = useState<RideType>("lotty_x");
   const [payment, setPayment] = useState<PaymentMethod>("cash");
+  const [offerFareText, setOfferFareText] = useState("");
   const [courierNotes, setCourierNotes] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -247,6 +248,12 @@ export default function RiderHome() {
   const selectedOption = RIDE_OPTIONS.find(option => option.type === selectedRide) ?? RIDE_OPTIONS[0];
   const riderGender = session?.user?.user_metadata?.gender;
   const canUseLottyWomen = riderGender === "female";
+  const recommendedFare = estimateFare(km, selectedOption.multiplier, minutes);
+  const minimumOffer = Math.max(1, Math.ceil(recommendedFare * 0.85));
+  const maximumOffer = Math.ceil(recommendedFare * 1.25);
+  const riderOffer = Number(offerFareText);
+
+  useEffect(() => { setOfferFareText(String(recommendedFare)); }, [recommendedFare]);
 
   const confirmRide = async () => {
     if (!pickup || !destination || stops.some(stop => !stop.coords)) {
@@ -279,7 +286,7 @@ export default function RiderHome() {
         ride_type: selectedRide,
         payment_method: payment,
         service_notes: selectedRide === "courier_motorcycle" ? courierNotes.trim() : null,
-        fare: estimateFare(km, selectedOption.multiplier, minutes),
+        fare: Number(riderOffer.toFixed(2)),
         distance_km: Number(km.toFixed(2)),
       });
 
@@ -409,7 +416,7 @@ export default function RiderHome() {
           <Pressable onPress={confirmRide} disabled={busy || !!requestedRide || selectedOption.available === false}
             style={({ pressed }) => [s.ctaShell, (busy || selectedOption.available === false) && { opacity: 0.55 }, pressed && { transform: [{ scale: 0.985 }] }]}>
             <LinearGradient colors={["#F9E27D", "#D4AF37", "#A77C20"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.cta}>
-              {busy ? <ActivityIndicator color={colors.onBrandPrimary} /> : <><Text style={s.ctaText}>Confirm ride</Text><Text style={s.ctaFare}>{routePoints.length > 1 ? "R" + estimateFare(km, selectedOption.multiplier, minutes) : "Continue"}</Text></>}
+              {busy ? <ActivityIndicator color={colors.onBrandPrimary} /> : <><Text style={s.ctaText}>Confirm ride</Text><Text style={s.ctaFare}>{routePoints.length > 1 ? "R" + (Number.isFinite(riderOffer) ? riderOffer.toFixed(2) : recommendedFare.toFixed(2)) : "Continue"}</Text></>}
             </LinearGradient>
           </Pressable>
           <Text style={s.hint}>Choose a pickup and destination from the suggestions. Add up to two stops between pickup and destination.</Text>
@@ -450,7 +457,7 @@ const s = StyleSheet.create({
   rideName: { color: colors.onSurface, fontSize: 14, fontWeight: "800" },
   fare: { color: colors.onSurface, fontSize: 16, fontWeight: "800" },
   comingSoon: { color: colors.muted, fontSize: 10, fontWeight: "800" },
-  courierInput: { minHeight: 72, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.surfaceSecondary, color: colors.onSurface, padding: spacing.md, textAlignVertical: "top" },
+  offerCard: { marginTop: spacing.md, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: "#705B25", backgroundColor: "#17150F", gap: spacing.xs },\n  offerRecommended: { color: colors.goldLight, fontSize: 18, fontWeight: "900" },\n  offerControls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.md, marginVertical: spacing.xs },\n  offerAdjust: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#705B25", backgroundColor: "#211C10" },\n  offerInputWrap: { minWidth: 130, flexDirection: "row", alignItems: "center", justifyContent: "center", borderBottomWidth: 2, borderColor: colors.brandPrimary, paddingHorizontal: spacing.md },\n  offerCurrency: { color: colors.goldLight, fontSize: 24, fontWeight: "900" },\n  offerInput: { minWidth: 86, color: colors.onSurface, fontSize: 30, fontWeight: "900", textAlign: "center", paddingVertical: spacing.xs },\n  offerRange: { color: colors.muted, fontSize: 11, textAlign: "center" },\n  offerLock: { color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: spacing.xs },\n  courierInput: { minHeight: 72, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.surfaceSecondary, color: colors.onSurface, padding: spacing.md, textAlignVertical: "top" },
   paymentRow: { flexDirection: "row", gap: spacing.sm },
   paymentOption: { flex: 1, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.border, paddingHorizontal: spacing.sm },
   paymentActive: { borderColor: colors.brandPrimary, backgroundColor: colors.brandTertiary },
