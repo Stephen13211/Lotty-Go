@@ -57,8 +57,8 @@ Deno.serve(async (req: Request) => {
     const { error: saveError } = await admin.from("payments").upsert({
       ride_id: ride.id, rider_id: ride.rider_id, driver_id: ride.driver_id, total_fare: fare,
       preauthorization_amount: reserveAmount, preauthorization_status: "initializing", captured_amount: 0,
-      payment_method: "card", driver_share: Math.round(fare * 82) / 100,
-      lotty_share: Math.round((fare - Math.round(fare * 82) / 100) * 100) / 100,
+      payment_method: "card", driver_share: Math.round(fare * 80) / 100,
+      lotty_share: Math.round((fare - Math.round(fare * 80) / 100) * 100) / 100,
       currency: "ZAR", gateway: "paystack", gateway_reference: reference,
       collection_status: "pending", driver_payout_status: "pending", lotty_settlement_status: "pending",
     }, { onConflict: "ride_id" });
@@ -71,10 +71,10 @@ Deno.serve(async (req: Request) => {
       name: `Lotty Go ride ${ride.id.slice(0, 8)}`,
       type: "percentage",
       currency: "ZAR",
-      subaccounts: [{ subaccount: driver.payout_recipient_id, share: 82 }],
+      subaccounts: [{ subaccount: driver.payout_recipient_id, share: 80 }],
       bearer_type: "account",
     };
-    const metadata = { ride_id: ride.id, rider_id: ride.rider_id, driver_id: ride.driver_id, platform_share_percent: 18, driver_share_percent: 82 };
+    const metadata = { ride_id: ride.id, rider_id: ride.rider_id, driver_id: ride.driver_id, platform_share_percent: 20, driver_share_percent: 80 };
     const { data: savedCard, error: savedCardError } = await admin.from("rider_saved_cards")
       .select("authorization_code,last4,brand").eq("rider_id", ride.rider_id).eq("reusable", true)
       .eq("is_default", true).limit(1).maybeSingle();
