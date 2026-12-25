@@ -291,6 +291,8 @@ export default function RiderHome() {
         payment_method: payment,
         service_notes: selectedRide === "courier_motorcycle" ? courierNotes.trim() : null,
         fare: Number(riderOffer.toFixed(2)),
+        recommended_fare: Number(recommendedFare.toFixed(2)),
+        fare_offer_type: Number(riderOffer.toFixed(2)) === Number(recommendedFare.toFixed(2)) ? "recommended" : "rider_offer",
         distance_km: Number(km.toFixed(2)),
       });
 
