@@ -2,9 +2,9 @@ name: Lotty Go typecheck
 
 on:
   pull_request:
-    branches: [feature/full-platform-build, design/luxury-ui-refresh]
+    branches: [feature/full-platform-build, design/luxury-ui-refresh, feature/final-refunds-and-support-email]
   push:
-    branches: [feature/full-platform-build]
+    branches: [feature/full-platform-build, feature/final-refunds-and-support-email]
 
 jobs:
   typecheck:
